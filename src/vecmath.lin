@@ -1,0 +1,2021 @@
+//! Pure-Lin zero-GC 2D/3D/4D vector, column-major 3x3 & 4x4 transformation matrix,
+//! Hamilton quaternion, and axis-aligned bounding box (AABB) geometry math library.
+//!
+//! Matrix convention:
+//! - Right-handed coordinate system (`+X` right, `+Y` up, `+Z` out of screen / `-Z` camera forward).
+//! - Column-major memory layout (`m[col * N + row]`), matching OpenGL, GLSL, WebGPU, and Godot:
+//!   translation lives in the last column (`Mat3.m[6..8]`, `Mat4.m[12..15]`), and transformations
+//!   compose right-to-left (`proj * view * model * point`).
+
+@file:NoGC
+
+import core.math
+
+pub const PI: F64 = 3.14159265358979323846
+pub const TAU: F64 = 6.28318530717958647692
+pub const HALF_PI: F64 = 1.57079632679489661923
+pub const EPSILON: F64 = 1e-9
+const ZERO_LEN_EPS: F64 = 1e-15
+const ZERO_LEN_SQ_EPS: F64 = 1e-30
+const SINGULAR_DET_EPS: F64 = 1e-12
+const SLERP_LINEAR_DOT: F64 = 0.9995
+
+/// Archimedes' constant ($\pi$).
+
+/// Full-turn circle constant ($2\pi$).
+
+/// Quarter-turn constant ($\pi / 2$).
+
+/// Default absolute tolerance used by `ApproxEq` comparisons (`1e-9`).
+
+/// Converts an angle from degrees to radians.
+pub fun DegToRad(deg: F64) -> F64 {
+	deg * (PI / 180.0)
+}
+
+/// Converts an angle from radians to degrees.
+pub fun RadToDeg(rad: F64) -> F64 {
+	rad * (180.0 / PI)
+}
+
+/// Clamps `x` to the inclusive interval `[lo, hi]`.
+pub fun Clamp(x: F64, lo: F64, hi: F64) -> F64 {
+	math.Clamp(x, lo, hi)
+}
+
+/// Linearly interpolates between `a` and `b` by factor `t`.
+pub fun Lerp(a: F64, b: F64, t: F64) -> F64 {
+	a + (b - a) * t
+}
+
+/// Hermite cubic smooth interpolation between `0.0` and `1.0` as `x` moves from `edge0` to `edge1`.
+pub fun SmoothStep(edge0: F64, edge1: F64, x: F64) -> F64 {
+	let span = edge1 - edge0
+	if math.Abs(span) <= ZERO_LEN_EPS { return if x < edge0 { 0.0 } else { 1.0 } }
+	let t = Clamp((x - edge0) / span, 0.0, 1.0)
+	t * t * (3.0 - 2.0 * t)
+}
+
+/// Returns `true` if `|a - b| <= eps`.
+pub fun ApproxEqEps(a: F64, b: F64, eps: F64) -> Bool {
+	math.Abs(a - b) <= eps
+}
+
+/// Returns `true` if `|a - b| <= EPSILON`.
+pub fun ApproxEq(a: F64, b: F64) -> Bool {
+	ApproxEqEps(a, b, EPSILON)
+}
+
+/// Computes `arcsin(x)` in radians (`[-PI/2, PI/2]`), clamping `x` into `[-1, 1]`.
+pub fun Asin(x: F64) -> F64 {
+	let c = Clamp(x, -1.0, 1.0)
+	math.Atan2(c, math.Sqrt(math.Max(0.0, 1.0 - c * c)))
+}
+
+/// Computes `arccos(x)` in radians (`[0, PI]`), clamping `x` into `[-1, 1]`.
+pub fun Acos(x: F64) -> F64 {
+	let c = Clamp(x, -1.0, 1.0)
+	math.Atan2(math.Sqrt(math.Max(0.0, 1.0 - c * c)), c)
+}
+
+pub struct Vec2 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+}
+
+def Vec2 {
+	// ============================================================================
+	// Vec2
+	// ============================================================================
+
+	/// 2D double-precision vector (`x, y`).
+
+	/// Constructs a `Vec2` from `(x, y)`.
+	pub fun New(x: F64, y: F64) -> Vec2 {
+		Vec2{ x: x; y: y }
+	}
+
+	/// Constructs a `Vec2` with both components set to `v`.
+
+	pub fun Splat(v: F64) -> Vec2 {
+		Vec2{ x: v; y: v }
+	}
+
+	/// Returns `(0, 0)`.
+
+	pub fun Zero() -> Vec2 {
+		Vec2{ x: 0.0; y: 0.0 }
+	}
+
+	/// Returns `(1, 1)`.
+
+	pub fun One() -> Vec2 {
+		Vec2{ x: 1.0; y: 1.0 }
+	}
+
+	/// Returns the `+X` unit vector `(1, 0)`.
+
+	pub fun UnitX() -> Vec2 {
+		Vec2{ x: 1.0; y: 0.0 }
+	}
+
+	/// Returns the `+Y` unit vector `(0, 1)`.
+
+	pub fun UnitY() -> Vec2 {
+		Vec2{ x: 0.0; y: 1.0 }
+	}
+
+	/// Returns the unit vector `(cos(rad), sin(rad))`.
+
+	pub fun FromAngle(rad: F64) -> Vec2 {
+		Vec2{ x: math.Cos(rad); y: math.Sin(rad) }
+	}
+
+	/// Multiplies both components by scalar `s`.
+
+	pub fun Scale(self, s: F64) -> Vec2 {
+		Vec2{ x: self.x * s; y: self.y * s }
+	}
+
+	/// Returns the dot product `self.x * other.x + self.y * other.y`.
+
+	pub fun Dot(self, other: Vec2) -> F64 {
+		self.x * other.x + self.y * other.y
+	}
+
+	/// Returns the 2D scalar cross (wedge) product `self.x * other.y - self.y * other.x`.
+
+	pub fun Cross(self, other: Vec2) -> F64 {
+		self.x * other.y - self.y * other.x
+	}
+
+	/// Returns the 90-degree counter-clockwise perpendicular vector `(-y, x)`.
+
+	pub fun Perp(self) -> Vec2 {
+		Vec2{ x: -self.y; y: self.x }
+	}
+
+	/// Returns the squared Euclidean length.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the Euclidean length.
+
+	pub fun Len(self) -> F64 {
+		math.Sqrt(self.LenSq())
+	}
+
+	/// Returns the squared distance between `self` and `other`.
+
+	pub fun DistanceSq(self, other: Vec2) -> F64 {
+		self.Sub(other).LenSq()
+	}
+
+	/// Returns the Euclidean distance between `self` and `other`.
+
+	pub fun Distance(self, other: Vec2) -> F64 {
+		self.Sub(other).Len()
+	}
+
+	/// Returns a unit-length vector in the direction of `self`, or `Vec2.Zero()` if near zero.
+
+	pub fun Normalize(self) -> Vec2 {
+		let len = self.Len()
+		if len <= ZERO_LEN_EPS { return Vec2.Zero() }
+		self.Scale(1.0 / len)
+	}
+
+	/// Linearly interpolates between `self` and `other` by factor `t`.
+
+	pub fun Lerp(self, other: Vec2, t: F64) -> Vec2 {
+		Vec2{ x: Lerp(self.x, other.x, t); y: Lerp(self.y, other.y, t) }
+	}
+
+	/// Reflects incident vector `self` across unit surface `normal` (`self - 2 * dot(self, normal) * normal`).
+
+	pub fun Reflect(self, normal: Vec2) -> Vec2 {
+		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
+	}
+
+	/// Projects `self` orthogonally onto `onto`, returning `Vec2.Zero()` if `onto` is near zero.
+
+	pub fun Project(self, onto: Vec2) -> Vec2 {
+		let denom = onto.LenSq()
+		if denom <= ZERO_LEN_SQ_EPS { return Vec2.Zero() }
+		onto.Scale(self.Dot(onto) / denom)
+	}
+
+	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+
+	pub fun AngleBetween(self, other: Vec2) -> F64 {
+		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
+		let u = self.Normalize()
+		let v = other.Normalize()
+		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+	}
+
+	/// Rotates `self` counter-clockwise by `rad` radians.
+
+	pub fun Rotate(self, rad: F64) -> Vec2 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Vec2{ x: self.x * c - self.y * s; y: self.x * s + self.y * c }
+	}
+
+	/// Returns component-wise absolute values.
+
+	pub fun Abs(self) -> Vec2 {
+		Vec2{ x: math.Abs(self.x); y: math.Abs(self.y) }
+	}
+
+	/// Returns component-wise minimum of `self` and `other`.
+
+	pub fun Min(self, other: Vec2) -> Vec2 {
+		Vec2{ x: math.Min(self.x, other.x); y: math.Min(self.y, other.y) }
+	}
+
+	/// Returns component-wise maximum of `self` and `other`.
+
+	pub fun Max(self, other: Vec2) -> Vec2 {
+		Vec2{ x: math.Max(self.x, other.x); y: math.Max(self.y, other.y) }
+	}
+
+	/// Clamps each component of `self` between `lo` and `hi`.
+
+	pub fun Clamp(self, lo: Vec2, hi: Vec2) -> Vec2 {
+		Vec2{ x: Clamp(self.x, lo.x, hi.x); y: Clamp(self.y, lo.y, hi.y) }
+	}
+
+	/// Extends `self` to a `Vec3` with the given `z` component.
+
+	pub fun Extend(self, z: F64) -> Vec3 {
+		Vec3{ x: self.x; y: self.y; z: z }
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Vec2, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Vec2) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Vec2: Add, Sub, Mul, Neg {
+	pub fun Add(self, other: Vec2) -> Vec2 {
+		Vec2{ x: self.x + other.x; y: self.y + other.y }
+	}
+
+	pub fun Sub(self, other: Vec2) -> Vec2 {
+		Vec2{ x: self.x - other.x; y: self.y - other.y }
+	}
+
+	pub fun Mul(self, other: Vec2) -> Vec2 {
+		Vec2{ x: self.x * other.x; y: self.y * other.y }
+	}
+
+	pub fun Neg(self) -> Vec2 {
+		Vec2{ x: -self.x; y: -self.y }
+	}
+}
+
+pub struct Vec3 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+}
+
+def Vec3 {
+	// ============================================================================
+	// Vec3
+	// ============================================================================
+
+	/// 3D double-precision vector (`x, y, z`).
+
+	/// Constructs a `Vec3` from `(x, y, z)`.
+	pub fun New(x: F64, y: F64, z: F64) -> Vec3 {
+		Vec3{ x: x; y: y; z: z }
+	}
+
+	/// Constructs a `Vec3` with all components set to `v`.
+
+	pub fun Splat(v: F64) -> Vec3 {
+		Vec3{ x: v; y: v; z: v }
+	}
+
+	/// Returns `(0, 0, 0)`.
+
+	pub fun Zero() -> Vec3 {
+		Vec3{ x: 0.0; y: 0.0; z: 0.0 }
+	}
+
+	/// Returns `(1, 1, 1)`.
+
+	pub fun One() -> Vec3 {
+		Vec3{ x: 1.0; y: 1.0; z: 1.0 }
+	}
+
+	/// Returns the `+X` unit vector `(1, 0, 0)`.
+
+	pub fun UnitX() -> Vec3 {
+		Vec3{ x: 1.0; y: 0.0; z: 0.0 }
+	}
+
+	/// Returns the `+Y` unit vector `(0, 1, 0)`.
+
+	pub fun UnitY() -> Vec3 {
+		Vec3{ x: 0.0; y: 1.0; z: 0.0 }
+	}
+
+	/// Returns the `+Z` unit vector `(0, 0, 1)`.
+
+	pub fun UnitZ() -> Vec3 {
+		Vec3{ x: 0.0; y: 0.0; z: 1.0 }
+	}
+
+	/// Multiplies all components by scalar `s`.
+
+	pub fun Scale(self, s: F64) -> Vec3 {
+		Vec3{ x: self.x * s; y: self.y * s; z: self.z * s }
+	}
+
+	/// Returns the dot product `self.x * other.x + self.y * other.y + self.z * other.z`.
+
+	pub fun Dot(self, other: Vec3) -> F64 {
+		self.x * other.x + self.y * other.y + self.z * other.z
+	}
+
+	/// Returns the right-handed 3D cross product `self x other`.
+
+	pub fun Cross(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: self.y * other.z - self.z * other.y
+			y: self.z * other.x - self.x * other.z
+			z: self.x * other.y - self.y * other.x
+		}
+	}
+
+	/// Returns the squared Euclidean length.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the Euclidean length.
+
+	pub fun Len(self) -> F64 {
+		math.Sqrt(self.LenSq())
+	}
+
+	/// Returns the squared distance between `self` and `other`.
+
+	pub fun DistanceSq(self, other: Vec3) -> F64 {
+		self.Sub(other).LenSq()
+	}
+
+	/// Returns the Euclidean distance between `self` and `other`.
+
+	pub fun Distance(self, other: Vec3) -> F64 {
+		self.Sub(other).Len()
+	}
+
+	/// Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if near zero.
+
+	pub fun Normalize(self) -> Vec3 {
+		let len = self.Len()
+		if len <= ZERO_LEN_EPS { return Vec3.Zero() }
+		self.Scale(1.0 / len)
+	}
+
+	/// Linearly interpolates between `self` and `other` by factor `t`.
+
+	pub fun Lerp(self, other: Vec3, t: F64) -> Vec3 {
+		Vec3{
+			x: Lerp(self.x, other.x, t)
+			y: Lerp(self.y, other.y, t)
+			z: Lerp(self.z, other.z, t)
+		}
+	}
+
+	/// Reflects incident vector `self` across unit surface `normal` (`self - 2 * dot(self, normal) * normal`).
+
+	pub fun Reflect(self, normal: Vec3) -> Vec3 {
+		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
+	}
+
+	/// Projects `self` orthogonally onto `onto`, returning `Vec3.Zero()` if `onto` is near zero.
+
+	pub fun Project(self, onto: Vec3) -> Vec3 {
+		let denom = onto.LenSq()
+		if denom <= ZERO_LEN_SQ_EPS { return Vec3.Zero() }
+		onto.Scale(self.Dot(onto) / denom)
+	}
+
+	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+
+	pub fun AngleBetween(self, other: Vec3) -> F64 {
+		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
+		let u = self.Normalize()
+		let v = other.Normalize()
+		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+	}
+
+	/// Returns component-wise absolute values.
+
+	pub fun Abs(self) -> Vec3 {
+		Vec3{ x: math.Abs(self.x); y: math.Abs(self.y); z: math.Abs(self.z) }
+	}
+
+	/// Returns component-wise minimum of `self` and `other`.
+
+	pub fun Min(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: math.Min(self.x, other.x)
+			y: math.Min(self.y, other.y)
+			z: math.Min(self.z, other.z)
+		}
+	}
+
+	/// Returns component-wise maximum of `self` and `other`.
+
+	pub fun Max(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: math.Max(self.x, other.x)
+			y: math.Max(self.y, other.y)
+			z: math.Max(self.z, other.z)
+		}
+	}
+
+	/// Clamps each component of `self` between `lo` and `hi`.
+
+	pub fun Clamp(self, lo: Vec3, hi: Vec3) -> Vec3 {
+		Vec3{
+			x: Clamp(self.x, lo.x, hi.x)
+			y: Clamp(self.y, lo.y, hi.y)
+			z: Clamp(self.z, lo.z, hi.z)
+		}
+	}
+
+	/// Drops `z` and returns `(x, y)` as `Vec2`.
+
+	pub fun Truncate(self) -> Vec2 {
+		Vec2{ x: self.x; y: self.y }
+	}
+
+	/// Extends `self` to a `Vec4` with the given `w` component.
+
+	pub fun Extend(self, w: F64) -> Vec4 {
+		Vec4{
+			x: self.x
+			y: self.y
+			z: self.z
+			w: w
+		}
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Vec3, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Vec3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Vec3: Add, Sub, Mul, Neg {
+	pub fun Add(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x + other.x; y: self.y + other.y; z: self.z + other.z }
+	}
+
+	pub fun Sub(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x - other.x; y: self.y - other.y; z: self.z - other.z }
+	}
+
+	pub fun Mul(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x * other.x; y: self.y * other.y; z: self.z * other.z }
+	}
+
+	pub fun Neg(self) -> Vec3 {
+		Vec3{ x: -self.x; y: -self.y; z: -self.z }
+	}
+}
+
+pub struct Vec4 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+	pub w: F64 = 0.0
+}
+
+def Vec4 {
+	// ============================================================================
+	// Vec4
+	// ============================================================================
+
+	/// 4D double-precision homogeneous vector (`x, y, z, w`).
+
+	/// Constructs a `Vec4` from `(x, y, z, w)`.
+	pub fun New(x: F64, y: F64, z: F64, w: F64) -> Vec4 {
+		Vec4{
+			x: x
+			y: y
+			z: z
+			w: w
+		}
+	}
+
+	/// Constructs a `Vec4` from a `Vec3` and `w`.
+
+	pub fun FromVec3(v: Vec3, w: F64) -> Vec4 {
+		Vec4{
+			x: v.x
+			y: v.y
+			z: v.z
+			w: w
+		}
+	}
+
+	/// Constructs a `Vec4` with all components set to `v`.
+
+	pub fun Splat(v: F64) -> Vec4 {
+		Vec4{
+			x: v
+			y: v
+			z: v
+			w: v
+		}
+	}
+
+	/// Returns `(0, 0, 0, 0)`.
+
+	pub fun Zero() -> Vec4 {
+		Vec4{
+			x: 0.0
+			y: 0.0
+			z: 0.0
+			w: 0.0
+		}
+	}
+
+	/// Returns `(1, 1, 1, 1)`.
+
+	pub fun One() -> Vec4 {
+		Vec4{
+			x: 1.0
+			y: 1.0
+			z: 1.0
+			w: 1.0
+		}
+	}
+
+	/// Returns the `+X` unit vector `(1, 0, 0, 0)`.
+
+	pub fun UnitX() -> Vec4 {
+		Vec4{
+			x: 1.0
+			y: 0.0
+			z: 0.0
+			w: 0.0
+		}
+	}
+
+	/// Returns the `+Y` unit vector `(0, 1, 0, 0)`.
+
+	pub fun UnitY() -> Vec4 {
+		Vec4{
+			x: 0.0
+			y: 1.0
+			z: 0.0
+			w: 0.0
+		}
+	}
+
+	/// Returns the `+Z` unit vector `(0, 0, 1, 0)`.
+
+	pub fun UnitZ() -> Vec4 {
+		Vec4{
+			x: 0.0
+			y: 0.0
+			z: 1.0
+			w: 0.0
+		}
+	}
+
+	/// Returns the `+W` unit vector `(0, 0, 0, 1)`.
+
+	pub fun UnitW() -> Vec4 {
+		Vec4{
+			x: 0.0
+			y: 0.0
+			z: 0.0
+			w: 1.0
+		}
+	}
+
+	/// Multiplies all components by scalar `s`.
+
+	pub fun Scale(self, s: F64) -> Vec4 {
+		Vec4{
+			x: self.x * s
+			y: self.y * s
+			z: self.z * s
+			w: self.w * s
+		}
+	}
+
+	/// Returns the 4D dot product.
+
+	pub fun Dot(self, other: Vec4) -> F64 {
+		self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
+	}
+
+	/// Returns the squared Euclidean length.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the Euclidean length.
+
+	pub fun Len(self) -> F64 {
+		math.Sqrt(self.LenSq())
+	}
+
+	/// Returns the squared distance between `self` and `other`.
+
+	pub fun DistanceSq(self, other: Vec4) -> F64 {
+		self.Sub(other).LenSq()
+	}
+
+	/// Returns the Euclidean distance between `self` and `other`.
+
+	pub fun Distance(self, other: Vec4) -> F64 {
+		self.Sub(other).Len()
+	}
+
+	/// Returns a unit-length vector in the direction of `self`, or `Vec4.Zero()` if near zero.
+
+	pub fun Normalize(self) -> Vec4 {
+		let len = self.Len()
+		if len <= ZERO_LEN_EPS { return Vec4.Zero() }
+		self.Scale(1.0 / len)
+	}
+
+	/// Linearly interpolates between `self` and `other` by factor `t`.
+
+	pub fun Lerp(self, other: Vec4, t: F64) -> Vec4 {
+		Vec4{
+			x: Lerp(self.x, other.x, t)
+			y: Lerp(self.y, other.y, t)
+			z: Lerp(self.z, other.z, t)
+			w: Lerp(self.w, other.w, t)
+		}
+	}
+
+	/// Reflects incident vector `self` across unit `normal` (`self - 2 * dot(self, normal) * normal`).
+
+	pub fun Reflect(self, normal: Vec4) -> Vec4 {
+		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
+	}
+
+	/// Projects `self` orthogonally onto `onto`, returning `Vec4.Zero()` if `onto` is near zero.
+
+	pub fun Project(self, onto: Vec4) -> Vec4 {
+		let denom = onto.LenSq()
+		if denom <= ZERO_LEN_SQ_EPS { return Vec4.Zero() }
+		onto.Scale(self.Dot(onto) / denom)
+	}
+
+	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+
+	pub fun AngleBetween(self, other: Vec4) -> F64 {
+		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
+		let u = self.Normalize()
+		let v = other.Normalize()
+		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+	}
+
+	/// Returns component-wise absolute values.
+
+	pub fun Abs(self) -> Vec4 {
+		Vec4{
+			x: math.Abs(self.x)
+			y: math.Abs(self.y)
+			z: math.Abs(self.z)
+			w: math.Abs(self.w)
+		}
+	}
+
+	/// Returns component-wise minimum of `self` and `other`.
+
+	pub fun Min(self, other: Vec4) -> Vec4 {
+		Vec4{
+			x: math.Min(self.x, other.x)
+			y: math.Min(self.y, other.y)
+			z: math.Min(self.z, other.z)
+			w: math.Min(self.w, other.w)
+		}
+	}
+
+	/// Returns component-wise maximum of `self` and `other`.
+
+	pub fun Max(self, other: Vec4) -> Vec4 {
+		Vec4{
+			x: math.Max(self.x, other.x)
+			y: math.Max(self.y, other.y)
+			z: math.Max(self.z, other.z)
+			w: math.Max(self.w, other.w)
+		}
+	}
+
+	/// Clamps each component of `self` between `lo` and `hi`.
+
+	pub fun Clamp(self, lo: Vec4, hi: Vec4) -> Vec4 {
+		Vec4{
+			x: Clamp(self.x, lo.x, hi.x)
+			y: Clamp(self.y, lo.y, hi.y)
+			z: Clamp(self.z, lo.z, hi.z)
+			w: Clamp(self.w, lo.w, hi.w)
+		}
+	}
+
+	/// Drops `w` and returns `(x, y, z)` as `Vec3`.
+
+	pub fun Truncate(self) -> Vec3 {
+		Vec3{ x: self.x; y: self.y; z: self.z }
+	}
+
+	/// Divides `(x, y, z)` by `w` when `|w| > 1e-15`, returning a projected 3D point.
+
+	pub fun PerspectiveDivide(self) -> Vec3 {
+		if math.Abs(self.w) <= ZERO_LEN_EPS {
+			return Vec3{ x: self.x; y: self.y; z: self.z }
+		}
+		let invW = 1.0 / self.w
+		Vec3{ x: self.x * invW; y: self.y * invW; z: self.z * invW }
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Vec4, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Vec4) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Vec4: Add, Sub, Mul, Neg {
+	pub fun Add(self, other: Vec4) -> Vec4 {
+		Vec4{
+			x: self.x + other.x
+			y: self.y + other.y
+			z: self.z + other.z
+			w: self.w + other.w
+		}
+	}
+
+	pub fun Sub(self, other: Vec4) -> Vec4 {
+		Vec4{
+			x: self.x - other.x
+			y: self.y - other.y
+			z: self.z - other.z
+			w: self.w - other.w
+		}
+	}
+
+	pub fun Mul(self, other: Vec4) -> Vec4 {
+		Vec4{
+			x: self.x * other.x
+			y: self.y * other.y
+			z: self.z * other.z
+			w: self.w * other.w
+		}
+	}
+
+	pub fun Neg(self) -> Vec4 {
+		Vec4{
+			x: -self.x
+			y: -self.y
+			z: -self.z
+			w: -self.w
+		}
+	}
+}
+
+pub struct Mat3 {
+	pub m: Array[F64, 9]
+}
+
+def Mat3 {
+	// ============================================================================
+	// Mat3 (Column-major 3x3 matrix: m[col * 3 + row])
+	// ============================================================================
+
+	/// Column-major 3x3 matrix (`Array[F64, 9]`) following OpenGL/GLSL/WebGPU/Godot layout.
+	///
+	/// Element `(row, col)` (`0..2`) resides at `m[col * 3 + row]`:
+	/// - Column 0: `m[0..3]`
+	/// - Column 1: `m[3..6]`
+	/// - Column 2: `m[6..9]` (2D homogeneous translation `(tx, ty, 1)`)
+
+	/// Constructs a `Mat3` directly from a column-major 9-element array.
+	pub fun FromArray(m: Array[F64, 9]) -> Mat3 {
+		Mat3{ m: m }
+	}
+
+	/// Constructs a `Mat3` from three column vectors.
+
+	pub fun FromCols(c0: Vec3, c1: Vec3, c2: Vec3) -> Mat3 {
+		Mat3{ m: [c0.x, c0.y, c0.z, c1.x, c1.y, c1.z, c2.x, c2.y, c2.z] }
+	}
+
+	/// Constructs a `Mat3` from three row vectors.
+
+	pub fun FromRows(r0: Vec3, r1: Vec3, r2: Vec3) -> Mat3 {
+		Mat3{ m: [r0.x, r1.x, r2.x, r0.y, r1.y, r2.y, r0.z, r1.z, r2.z] }
+	}
+
+	/// Returns the 3x3 identity matrix.
+
+	pub fun Identity() -> Mat3 {
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] }
+	}
+
+	/// Returns the 3x3 zero matrix.
+
+	pub fun Zero() -> Mat3 {
+		Mat3{ m: Array.Zero() }
+	}
+
+	/// Creates a 2D homogeneous translation matrix placing `(v.x, v.y, 1)` in column 2.
+
+	pub fun Translate(v: Vec2) -> Mat3 {
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, v.x, v.y, 1.0] }
+	}
+
+	/// Creates a 3D diagonal scaling matrix `(v.x, v.y, v.z)`.
+
+	pub fun Scale(v: Vec3) -> Mat3 {
+		Mat3{ m: [v.x, 0.0, 0.0, 0.0, v.y, 0.0, 0.0, 0.0, v.z] }
+	}
+
+	/// Creates a 2D homogeneous scaling matrix `(v.x, v.y, 1.0)`.
+
+	pub fun Scale2(v: Vec2) -> Mat3 {
+		Mat3.Scale(Vec3{ x: v.x; y: v.y; z: 1.0 })
+	}
+
+	/// Right-handed rotation around the `+X` axis by `rad` radians.
+
+	pub fun RotateX(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c] }
+	}
+
+	/// Right-handed rotation around the `+Y` axis by `rad` radians.
+
+	pub fun RotateY(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c] }
+	}
+
+	/// Right-handed rotation around the `+Z` axis (also 2D counter-clockwise rotation) by `rad` radians.
+
+	pub fun RotateZ(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0] }
+	}
+
+	/// Right-handed Rodrigues rotation around arbitrary `axis` by `rad` radians.
+
+	pub fun RotateAxis(axis: Vec3, rad: F64) -> Mat3 {
+		let n = axis.Normalize()
+		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Mat3.Identity() }
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		let t = 1.0 - c
+		let x = n.x
+		let y = n.y
+		let z = n.z
+		Mat3{
+			m: [t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z, t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x, t * z * z + c]
+		}
+	}
+
+	/// Returns the element at `(row, col)` (`0..2`).
+
+	pub fun At(self, row: I64, col: I64) -> F64 {
+		self.m[col * 3 + row]
+	}
+
+	/// Returns column `col` (`0..2`) as a `Vec3`.
+
+	pub fun Col(self, col: I64) -> Vec3 {
+		let base = col * 3
+		Vec3{ x: self.m[base]; y: self.m[base + 1]; z: self.m[base + 2] }
+	}
+
+	/// Returns row `row` (`0..2`) as a `Vec3`.
+
+	pub fun Row(self, row: I64) -> Vec3 {
+		Vec3{ x: self.m[row]; y: self.m[3 + row]; z: self.m[6 + row] }
+	}
+
+	/// Multiplies column vector `v` by `self` (`self * v`).
+
+	pub fun MulVec3(self, v: Vec3) -> Vec3 {
+		Vec3{
+			x: self.m[0] * v.x + self.m[3] * v.y + self.m[6] * v.z
+			y: self.m[1] * v.x + self.m[4] * v.y + self.m[7] * v.z
+			z: self.m[2] * v.x + self.m[5] * v.y + self.m[8] * v.z
+		}
+	}
+
+	/// Transforms a 2D point `(p.x, p.y, 1.0)` with homogeneous divide.
+
+	pub fun TransformPoint2(self, p: Vec2) -> Vec2 {
+		let rx = self.m[0] * p.x + self.m[3] * p.y + self.m[6]
+		let ry = self.m[1] * p.x + self.m[4] * p.y + self.m[7]
+		let rw = self.m[2] * p.x + self.m[5] * p.y + self.m[8]
+		if math.Abs(rw) > ZERO_LEN_EPS && rw != 1.0 {
+			let invW = 1.0 / rw
+			return Vec2{ x: rx * invW; y: ry * invW }
+		}
+		Vec2{ x: rx; y: ry }
+	}
+
+	/// Transforms a 2D direction `(d.x, d.y, 0.0)` ignoring translation.
+
+	pub fun TransformDir2(self, d: Vec2) -> Vec2 {
+		Vec2{
+			x: self.m[0] * d.x + self.m[3] * d.y
+			y: self.m[1] * d.x + self.m[4] * d.y
+		}
+	}
+
+	/// Returns the transpose of `self`.
+
+	pub fun Transpose(self) -> Mat3 {
+		Mat3{
+			m: [self.m[0], self.m[3], self.m[6], self.m[1], self.m[4], self.m[7], self.m[2], self.m[5], self.m[8]]
+		}
+	}
+
+	/// Returns the determinant of `self`.
+
+	pub fun Determinant(self) -> F64 {
+		let m00 = self.m[0]
+		let m10 = self.m[1]
+		let m20 = self.m[2]
+		let m01 = self.m[3]
+		let m11 = self.m[4]
+		let m21 = self.m[5]
+		let m02 = self.m[6]
+		let m12 = self.m[7]
+		let m22 = self.m[8]
+
+		let c00 = m11 * m22 - m21 * m12
+		let c10 = m21 * m02 - m01 * m22
+		let c20 = m01 * m12 - m11 * m02
+		m00 * c00 + m10 * c10 + m20 * c20
+	}
+
+	/// Computes the inverse of `self`, returning `.None` if `self` is singular.
+
+	pub fun Inverse(self) -> ?Mat3 {
+		let m00 = self.m[0]
+		let m10 = self.m[1]
+		let m20 = self.m[2]
+		let m01 = self.m[3]
+		let m11 = self.m[4]
+		let m21 = self.m[5]
+		let m02 = self.m[6]
+		let m12 = self.m[7]
+		let m22 = self.m[8]
+
+		let c00 = m11 * m22 - m21 * m12
+		let c10 = m21 * m02 - m01 * m22
+		let c20 = m01 * m12 - m11 * m02
+		let det = m00 * c00 + m10 * c10 + m20 * c20
+		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
+		let invDet = 1.0 / det
+		let c01 = m20 * m12 - m10 * m22
+		let c11 = m00 * m22 - m20 * m02
+		let c21 = m10 * m02 - m00 * m12
+		let c02 = m10 * m21 - m20 * m11
+		let c12 = m20 * m01 - m00 * m21
+		let c22 = m00 * m11 - m10 * m01
+
+		.Some(Mat3{
+			m: [c00 * invDet, c01 * invDet, c02 * invDet, c10 * invDet, c11 * invDet, c12 * invDet, c20 * invDet, c21 * invDet, c22 * invDet]
+		})
+	}
+
+	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Mat3, eps: F64) -> Bool {
+		var i: I64 = 0
+		for i < 9 {
+			if !ApproxEqEps(self.m[i], other.m[i], eps) { return false }
+			i += 1
+		}
+		true
+	}
+
+	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Mat3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Mat3: Add, Sub, Mul {
+	pub fun Add(self, other: Mat3) -> Mat3 {
+		var out: Array[F64, 9] = Array.Zero()
+		var i: I64 = 0
+		for i < 9 {
+			out[i] = self.m[i] + other.m[i]
+			i += 1
+		}
+		Mat3{ m: out }
+	}
+
+	pub fun Sub(self, other: Mat3) -> Mat3 {
+		var out: Array[F64, 9] = Array.Zero()
+		var i: I64 = 0
+		for i < 9 {
+			out[i] = self.m[i] - other.m[i]
+			i += 1
+		}
+		Mat3{ m: out }
+	}
+
+	pub fun Mul(self, other: Mat3) -> Mat3 {
+		var out: Array[F64, 9] = Array.Zero()
+		var c: I64 = 0
+		for c < 3 {
+			let b0 = other.m[c * 3]
+			let b1 = other.m[c * 3 + 1]
+			let b2 = other.m[c * 3 + 2]
+			var r: I64 = 0
+			for r < 3 {
+				out[c * 3 + r] = self.m[r] * b0 + self.m[3 + r] * b1 + self.m[6 + r] * b2
+				r += 1
+			}
+			c += 1
+		}
+		Mat3{ m: out }
+	}
+}
+
+pub struct Mat4 {
+	pub m: Array[F64, 16]
+}
+
+def Mat4 {
+	// ============================================================================
+	// Mat4 (Column-major 4x4 matrix: m[col * 4 + row])
+	// ============================================================================
+
+	/// Column-major 4x4 transformation matrix (`Array[F64, 16]`) following OpenGL/GLSL/WebGPU/Godot layout.
+	///
+	/// Element `(row, col)` (`0..3`) resides at `m[col * 4 + row]`:
+	/// - Column 0 (X basis): `m[0..4]`
+	/// - Column 1 (Y basis): `m[4..8]`
+	/// - Column 2 (Z basis): `m[8..12]`
+	/// - Column 3 (Translation / homogeneous W): `m[12..16]`
+
+	/// Constructs a `Mat4` directly from a column-major 16-element array.
+	pub fun FromArray(m: Array[F64, 16]) -> Mat4 {
+		Mat4{ m: m }
+	}
+
+	/// Constructs a `Mat4` from four column vectors.
+
+	pub fun FromCols(c0: Vec4, c1: Vec4, c2: Vec4, c3: Vec4) -> Mat4 {
+		Mat4{
+			m: [c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w, c2.x, c2.y, c2.z, c2.w, c3.x, c3.y, c3.z, c3.w]
+		}
+	}
+
+	/// Constructs a `Mat4` from four row vectors.
+
+	pub fun FromRows(r0: Vec4, r1: Vec4, r2: Vec4, r3: Vec4) -> Mat4 {
+		Mat4{
+			m: [r0.x, r1.x, r2.x, r3.x, r0.y, r1.y, r2.y, r3.y, r0.z, r1.z, r2.z, r3.z, r0.w, r1.w, r2.w, r3.w]
+		}
+	}
+
+	/// Embeds a 3x3 linear matrix into the upper-left block of a 4x4 homogeneous matrix.
+
+	pub fun FromMat3(m3: Mat3) -> Mat4 {
+		Mat4{
+			m: [m3.m[0], m3.m[1], m3.m[2], 0.0, m3.m[3], m3.m[4], m3.m[5], 0.0, m3.m[6], m3.m[7], m3.m[8], 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Returns the 4x4 identity matrix.
+
+	pub fun Identity() -> Mat4 {
+		Mat4{
+			m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Returns the 4x4 zero matrix.
+
+	pub fun Zero() -> Mat4 {
+		Mat4{ m: Array.Zero() }
+	}
+
+	/// Creates a 3D translation matrix placing `(v.x, v.y, v.z, 1)` in column 3 (`m[12..16]`).
+
+	pub fun Translate(v: Vec3) -> Mat4 {
+		Mat4{
+			m: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, v.x, v.y, v.z, 1.0]
+		}
+	}
+
+	/// Creates a 3D non-uniform scaling matrix `(v.x, v.y, v.z, 1)`.
+
+	pub fun Scale(v: Vec3) -> Mat4 {
+		Mat4{
+			m: [v.x, 0.0, 0.0, 0.0, 0.0, v.y, 0.0, 0.0, 0.0, 0.0, v.z, 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Right-handed rotation around the `+X` axis by `rad` radians.
+
+	pub fun RotateX(rad: F64) -> Mat4 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat4{
+			m: [1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Right-handed rotation around the `+Y` axis by `rad` radians.
+
+	pub fun RotateY(rad: F64) -> Mat4 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat4{
+			m: [c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Right-handed rotation around the `+Z` axis by `rad` radians.
+
+	pub fun RotateZ(rad: F64) -> Mat4 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat4{
+			m: [c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+		}
+	}
+
+	/// Right-handed Rodrigues rotation around arbitrary `axis` by `rad` radians.
+
+	pub fun RotateAxis(axis: Vec3, rad: F64) -> Mat4 {
+		Mat4.FromMat3(Mat3.RotateAxis(axis, rad))
+	}
+
+	/// Composes a `Translate(translation) * rotation.ToMat4() * Scale(scale)` model matrix.
+
+	pub fun FromTRS(translation: Vec3, rotation: Quat, scale: Vec3) -> Mat4 {
+		let r = rotation.ToMat3()
+		Mat4{
+			m: [r.m[0] * scale.x, r.m[1] * scale.x, r.m[2] * scale.x, 0.0, r.m[3] * scale.y, r.m[4] * scale.y, r.m[5] * scale.y, 0.0, r.m[6] * scale.z, r.m[7] * scale.z, r.m[8] * scale.z, 0.0, translation.x, translation.y, translation.z, 1.0]
+		}
+	}
+
+	/// Right-handed symmetric perspective projection matrix (`-Z` forward, OpenGL NDC `z` in `[-1, 1]`).
+
+	pub fun Perspective(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4 {
+		let halfTan = math.Tan(fovYRad * 0.5)
+		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS || math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
+			return Mat4.Zero()
+		}
+		let f = 1.0 / halfTan
+		let nf = 1.0 / (zNear - zFar)
+		Mat4{
+			m: [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, (zFar + zNear) * nf, -1.0, 0.0, 0.0, 2.0 * zFar * zNear * nf, 0.0]
+		}
+	}
+
+	/// Right-handed symmetric perspective projection matrix (`-Z` forward, WebGPU/Vulkan NDC `z` in `[0, 1]`).
+
+	pub fun PerspectiveZO(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4 {
+		let halfTan = math.Tan(fovYRad * 0.5)
+		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS || math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
+			return Mat4.Zero()
+		}
+		let f = 1.0 / halfTan
+		let nf = 1.0 / (zNear - zFar)
+		Mat4{
+			m: [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, zFar * nf, -1.0, 0.0, 0.0, zFar * zNear * nf, 0.0]
+		}
+	}
+
+	/// Right-handed orthographic projection matrix (`-Z` forward, OpenGL NDC `x, y, z` in `[-1, 1]`).
+
+	pub fun Orthographic(left: F64, right: F64, bottom: F64, top: F64, zNear: F64, zFar: F64) -> Mat4 {
+		let rl = right - left
+		let tb = top - bottom
+		let fnSpan = zFar - zNear
+		if math.Abs(rl) <= ZERO_LEN_EPS || math.Abs(tb) <= ZERO_LEN_EPS || math.Abs(fnSpan) <= ZERO_LEN_EPS {
+			return Mat4.Zero()
+		}
+		Mat4{
+			m: [2.0 / rl, 0.0, 0.0, 0.0, 0.0, 2.0 / tb, 0.0, 0.0, 0.0, 0.0, -2.0 / fnSpan, 0.0, -(right + left) / rl, -(top + bottom) / tb, -(zFar + zNear) / fnSpan, 1.0]
+		}
+	}
+
+	/// Right-handed camera view matrix looking from `eye` toward `target` with world `up` (`-Z` view forward).
+
+	pub fun LookAt(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
+		let f = target.Sub(eye).Normalize()
+		if f.LenSq() <= ZERO_LEN_SQ_EPS { return Mat4.Translate(-eye) }
+		var s = f.Cross(up).Normalize()
+		if s.LenSq() <= ZERO_LEN_SQ_EPS {
+			let fallback = if math.Abs(f.x) < 0.9 { Vec3.UnitX() } else { Vec3.UnitZ() }
+			s = f.Cross(fallback).Normalize()
+		}
+		let u = s.Cross(f)
+		Mat4{
+			m: [s.x, u.x, -f.x, 0.0, s.y, u.y, -f.y, 0.0, s.z, u.z, -f.z, 0.0, -s.Dot(eye), -u.Dot(eye), f.Dot(eye), 1.0]
+		}
+	}
+
+	/// Extracts the upper-left 3x3 linear sub-matrix of `self`.
+
+	pub fun ExtractMat3(self) -> Mat3 {
+		Mat3{
+			m: [self.m[0], self.m[1], self.m[2], self.m[4], self.m[5], self.m[6], self.m[8], self.m[9], self.m[10]]
+		}
+	}
+
+	/// Computes the 3x3 normal transformation matrix (`Transpose(Inverse(ExtractMat3(self)))`), or `.None` if singular.
+
+	pub fun NormalMatrix(self) -> ?Mat3 {
+		match self.ExtractMat3().Inverse() {
+			.Some(inv) => .Some(inv.Transpose())
+			.None => .None
+		}
+	}
+
+	/// Returns the element at `(row, col)` (`0..3`).
+
+	pub fun At(self, row: I64, col: I64) -> F64 {
+		self.m[col * 4 + row]
+	}
+
+	/// Returns column `col` (`0..3`) as a `Vec4`.
+
+	pub fun Col(self, col: I64) -> Vec4 {
+		let base = col * 4
+		Vec4{
+			x: self.m[base]
+			y: self.m[base + 1]
+			z: self.m[base + 2]
+			w: self.m[base + 3]
+		}
+	}
+
+	/// Returns row `row` (`0..3`) as a `Vec4`.
+
+	pub fun Row(self, row: I64) -> Vec4 {
+		Vec4{
+			x: self.m[row]
+			y: self.m[4 + row]
+			z: self.m[8 + row]
+			w: self.m[12 + row]
+		}
+	}
+
+	/// Multiplies homogeneous column vector `v` by `self` (`self * v`).
+
+	pub fun MulVec4(self, v: Vec4) -> Vec4 {
+		Vec4{
+			x: self.m[0] * v.x + self.m[4] * v.y + self.m[8] * v.z + self.m[12] * v.w
+			y: self.m[1] * v.x + self.m[5] * v.y + self.m[9] * v.z + self.m[13] * v.w
+			z: self.m[2] * v.x + self.m[6] * v.y + self.m[10] * v.z + self.m[14] * v.w
+			w: self.m[3] * v.x + self.m[7] * v.y + self.m[11] * v.z + self.m[15] * v.w
+		}
+	}
+
+	/// Transforms a 3D point `(p.x, p.y, p.z, 1.0)` including perspective divide by resulting `w`.
+
+	pub fun TransformPoint3(self, p: Vec3) -> Vec3 {
+		let rx = self.m[0] * p.x + self.m[4] * p.y + self.m[8] * p.z + self.m[12]
+		let ry = self.m[1] * p.x + self.m[5] * p.y + self.m[9] * p.z + self.m[13]
+		let rz = self.m[2] * p.x + self.m[6] * p.y + self.m[10] * p.z + self.m[14]
+		let rw = self.m[3] * p.x + self.m[7] * p.y + self.m[11] * p.z + self.m[15]
+		if math.Abs(rw) > ZERO_LEN_EPS && rw != 1.0 {
+			let invW = 1.0 / rw
+			return Vec3{ x: rx * invW; y: ry * invW; z: rz * invW }
+		}
+		Vec3{ x: rx; y: ry; z: rz }
+	}
+
+	/// Transforms a 3D direction vector `(d.x, d.y, d.z, 0.0)` ignoring translation and perspective.
+
+	pub fun TransformDir3(self, d: Vec3) -> Vec3 {
+		Vec3{
+			x: self.m[0] * d.x + self.m[4] * d.y + self.m[8] * d.z
+			y: self.m[1] * d.x + self.m[5] * d.y + self.m[9] * d.z
+			z: self.m[2] * d.x + self.m[6] * d.y + self.m[10] * d.z
+		}
+	}
+
+	/// Returns the transpose of `self`.
+
+	pub fun Transpose(self) -> Mat4 {
+		Mat4{
+			m: [self.m[0], self.m[4], self.m[8], self.m[12], self.m[1], self.m[5], self.m[9], self.m[13], self.m[2], self.m[6], self.m[10], self.m[14], self.m[3], self.m[7], self.m[11], self.m[15]]
+		}
+	}
+
+	/// Returns the determinant of `self` via 2x2 sub-determinant Laplace expansion.
+
+	pub fun Determinant(self) -> F64 {
+		let a00 = self.m[0]
+		let a10 = self.m[1]
+		let a20 = self.m[2]
+		let a30 = self.m[3]
+		let a01 = self.m[4]
+		let a11 = self.m[5]
+		let a21 = self.m[6]
+		let a31 = self.m[7]
+		let a02 = self.m[8]
+		let a12 = self.m[9]
+		let a22 = self.m[10]
+		let a32 = self.m[11]
+		let a03 = self.m[12]
+		let a13 = self.m[13]
+		let a23 = self.m[14]
+		let a33 = self.m[15]
+
+		let s0 = a00 * a11 - a10 * a01
+		let s1 = a00 * a12 - a10 * a02
+		let s2 = a00 * a13 - a10 * a03
+		let s3 = a01 * a12 - a11 * a02
+		let s4 = a01 * a13 - a11 * a03
+		let s5 = a02 * a13 - a12 * a03
+
+		let c5 = a22 * a33 - a32 * a23
+		let c4 = a21 * a33 - a31 * a23
+		let c3 = a21 * a32 - a31 * a22
+		let c2 = a20 * a33 - a30 * a23
+		let c1 = a20 * a32 - a30 * a22
+		let c0 = a20 * a31 - a30 * a21
+
+		s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+	}
+
+	/// Computes the inverse of `self`, returning `.None` if `self` is singular (`|det| <= 1e-12`).
+
+	pub fun Inverse(self) -> ?Mat4 {
+		let a00 = self.m[0]
+		let a10 = self.m[1]
+		let a20 = self.m[2]
+		let a30 = self.m[3]
+		let a01 = self.m[4]
+		let a11 = self.m[5]
+		let a21 = self.m[6]
+		let a31 = self.m[7]
+		let a02 = self.m[8]
+		let a12 = self.m[9]
+		let a22 = self.m[10]
+		let a32 = self.m[11]
+		let a03 = self.m[12]
+		let a13 = self.m[13]
+		let a23 = self.m[14]
+		let a33 = self.m[15]
+
+		let s0 = a00 * a11 - a10 * a01
+		let s1 = a00 * a12 - a10 * a02
+		let s2 = a00 * a13 - a10 * a03
+		let s3 = a01 * a12 - a11 * a02
+		let s4 = a01 * a13 - a11 * a03
+		let s5 = a02 * a13 - a12 * a03
+
+		let c5 = a22 * a33 - a32 * a23
+		let c4 = a21 * a33 - a31 * a23
+		let c3 = a21 * a32 - a31 * a22
+		let c2 = a20 * a33 - a30 * a23
+		let c1 = a20 * a32 - a30 * a22
+		let c0 = a20 * a31 - a30 * a21
+
+		let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
+		let invDet = 1.0 / det
+
+		.Some(Mat4{
+			m: [(a11 * c5 - a12 * c4 + a13 * c3) * invDet, (-a10 * c5 + a12 * c2 - a13 * c1) * invDet, (a10 * c4 - a11 * c2 + a13 * c0) * invDet, (-a10 * c3 + a11 * c1 - a12 * c0) * invDet, (-a01 * c5 + a02 * c4 - a03 * c3) * invDet, (a00 * c5 - a02 * c2 + a03 * c1) * invDet, (-a00 * c4 + a01 * c2 - a03 * c0) * invDet, (a00 * c3 - a01 * c1 + a02 * c0) * invDet, (a31 * s5 - a32 * s4 + a33 * s3) * invDet, (-a30 * s5 + a32 * s2 - a33 * s1) * invDet, (a30 * s4 - a31 * s2 + a33 * s0) * invDet, (-a30 * s3 + a31 * s1 - a32 * s0) * invDet, (-a21 * s5 + a22 * s4 - a23 * s3) * invDet, (a20 * s5 - a22 * s2 + a23 * s1) * invDet, (-a20 * s4 + a21 * s2 - a23 * s0) * invDet, (a20 * s3 - a21 * s1 + a22 * s0) * invDet]
+		})
+	}
+
+	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Mat4, eps: F64) -> Bool {
+		var i: I64 = 0
+		for i < 16 {
+			if !ApproxEqEps(self.m[i], other.m[i], eps) { return false }
+			i += 1
+		}
+		true
+	}
+
+	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Mat4) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Mat4: Add, Sub, Mul {
+	pub fun Add(self, other: Mat4) -> Mat4 {
+		var out: Array[F64, 16] = Array.Zero()
+		var i: I64 = 0
+		for i < 16 {
+			out[i] = self.m[i] + other.m[i]
+			i += 1
+		}
+		Mat4{ m: out }
+	}
+
+	pub fun Sub(self, other: Mat4) -> Mat4 {
+		var out: Array[F64, 16] = Array.Zero()
+		var i: I64 = 0
+		for i < 16 {
+			out[i] = self.m[i] - other.m[i]
+			i += 1
+		}
+		Mat4{ m: out }
+	}
+
+	pub fun Mul(self, other: Mat4) -> Mat4 {
+		var out: Array[F64, 16] = Array.Zero()
+		var c: I64 = 0
+		for c < 4 {
+			let b0 = other.m[c * 4]
+			let b1 = other.m[c * 4 + 1]
+			let b2 = other.m[c * 4 + 2]
+			let b3 = other.m[c * 4 + 3]
+			var r: I64 = 0
+			for r < 4 {
+				out[c * 4 + r] = self.m[r] * b0 + self.m[4 + r] * b1 + self.m[8 + r] * b2 + self.m[12 + r] * b3
+				r += 1
+			}
+			c += 1
+		}
+		Mat4{ m: out }
+	}
+}
+
+pub struct Quat {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+	pub w: F64 = 1.0
+}
+
+def Quat {
+	// ============================================================================
+	// Quat (Hamilton quaternion: x*i + y*j + z*k + w)
+	// ============================================================================
+
+	/// Double-precision Hamilton quaternion (`x, y, z` imaginary vector part, `w` real scalar part).
+
+	/// Constructs a `Quat` from `(x, y, z, w)`.
+	pub fun New(x: F64, y: F64, z: F64, w: F64) -> Quat {
+		Quat{
+			x: x
+			y: y
+			z: z
+			w: w
+		}
+	}
+
+	/// Returns the identity rotation quaternion `(0, 0, 0, 1)`.
+
+	pub fun Identity() -> Quat {
+		Quat{
+			x: 0.0
+			y: 0.0
+			z: 0.0
+			w: 1.0
+		}
+	}
+
+	/// Creates a unit rotation quaternion around `axis` by `rad` radians (right-hand rule).
+
+	pub fun FromAxisAngle(axis: Vec3, rad: F64) -> Quat {
+		let n = axis.Normalize()
+		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Quat.Identity() }
+		let half = rad * 0.5
+		let s = math.Sin(half)
+		let c = math.Cos(half)
+		Quat{
+			x: n.x * s
+			y: n.y * s
+			z: n.z * s
+			w: c
+		}
+	}
+
+	/// Creates a unit rotation quaternion from intrinsic YXZ Euler angles:
+	/// `pitch` (around `+X`), `yaw` (around `+Y`), `roll` (around `+Z`), in radians (`qYaw * qPitch * qRoll`).
+
+	pub fun FromEuler(pitch: F64, yaw: F64, roll: F64) -> Quat {
+		let hp = pitch * 0.5
+		let hy = yaw * 0.5
+		let hr = roll * 0.5
+		let sp = math.Sin(hp)
+		let cp = math.Cos(hp)
+		let sy = math.Sin(hy)
+		let cy = math.Cos(hy)
+		let sr = math.Sin(hr)
+		let cr = math.Cos(hr)
+		Quat{
+			x: cy * sp * cr + sy * cp * sr
+			y: sy * cp * cr - cy * sp * sr
+			z: cy * cp * sr - sy * sp * cr
+			w: cy * cp * cr + sy * sp * sr
+		}
+	}
+
+	/// Extracts `(axis, angleRad)` (`angleRad` in `[0, PI]`) from `self`.
+	/// Returns `(Vec3.UnitX(), 0.0)` when `self` represents a zero-angle rotation.
+
+	pub fun ToAxisAngle(self) -> struct(Vec3, F64) {
+		var q = self.Normalize()
+		if q.w < 0.0 {
+			q = -q
+		}
+		let sinHalf = math.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)
+		if sinHalf <= SINGULAR_DET_EPS { return .(Vec3.UnitX(), 0.0) }
+		let angle = 2.0 * math.Atan2(sinHalf, q.w)
+		let inv = 1.0 / sinHalf
+		.(Vec3{ x: q.x * inv; y: q.y * inv; z: q.z * inv }, angle)
+	}
+
+	/// Returns the 4D dot product of two quaternions.
+
+	pub fun Dot(self, other: Quat) -> F64 {
+		self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
+	}
+
+	/// Returns the squared norm `x^2 + y^2 + z^2 + w^2`.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the quaternion norm `sqrt(x^2 + y^2 + z^2 + w^2)`.
+
+	pub fun Len(self) -> F64 {
+		math.Sqrt(self.LenSq())
+	}
+
+	/// Normalizes `self` to unit length, returning `Quat.Identity()` if near zero.
+
+	pub fun Normalize(self) -> Quat {
+		let len = self.Len()
+		if len <= ZERO_LEN_EPS { return Quat.Identity() }
+		let inv = 1.0 / len
+		Quat{
+			x: self.x * inv
+			y: self.y * inv
+			z: self.z * inv
+			w: self.w * inv
+		}
+	}
+
+	/// Returns the quaternion conjugate `(-x, -y, -z, w)`.
+
+	pub fun Conjugate(self) -> Quat {
+		Quat{
+			x: -self.x
+			y: -self.y
+			z: -self.z
+			w: self.w
+		}
+	}
+
+	/// Returns the multiplicative inverse `Conjugate(self) / LenSq(self)`, or `Quat.Identity()` if zero.
+
+	pub fun Inverse(self) -> Quat {
+		let lenSq = self.LenSq()
+		if lenSq <= ZERO_LEN_SQ_EPS { return Quat.Identity() }
+		let inv = 1.0 / lenSq
+		Quat{
+			x: -self.x * inv
+			y: -self.y * inv
+			z: -self.z * inv
+			w: self.w * inv
+		}
+	}
+
+	/// Rotates 3D vector `v` by unit rotation `self` (`q * v * q^-1`).
+
+	pub fun RotateVec3(self, v: Vec3) -> Vec3 {
+		let q = self.Normalize()
+		let u = Vec3{ x: q.x; y: q.y; z: q.z }
+		let t = u.Cross(v).Scale(2.0)
+		v + t.Scale(q.w) + u.Cross(t)
+	}
+
+	/// Spherical linear interpolation between `a` and `b` at `t` along the shortest 3D rotation arc.
+	/// Handles antipodal `dot < 0` by negating `b` and falls back to normalized linear interpolation when `dot > 0.9995`.
+
+	pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat {
+		let qa = a.Normalize()
+		var qb = b.Normalize()
+		var dot = qa.Dot(qb)
+		if dot < 0.0 {
+			qb = -qb
+			dot = -dot
+		}
+		if dot > SLERP_LINEAR_DOT {
+			return Quat{
+				x: Lerp(qa.x, qb.x, t)
+				y: Lerp(qa.y, qb.y, t)
+				z: Lerp(qa.z, qb.z, t)
+				w: Lerp(qa.w, qb.w, t)
+			}.Normalize()
+		}
+		let theta = Acos(dot)
+		let sinTheta = math.Sin(theta)
+		let w0 = math.Sin((1.0 - t) * theta) / sinTheta
+		let w1 = math.Sin(t * theta) / sinTheta
+		Quat{
+			x: qa.x * w0 + qb.x * w1
+			y: qa.y * w0 + qb.y * w1
+			z: qa.z * w0 + qb.z * w1
+			w: qa.w * w0 + qb.w * w1
+		}.Normalize()
+	}
+
+	/// Instance convenience wrapper for `Quat.Slerp(self, other, t)`.
+
+	pub fun SlerpTo(self, other: Quat, t: F64) -> Quat {
+		Quat.Slerp(self, other, t)
+	}
+
+	/// Converts `self` to a column-major 3x3 rotation matrix.
+
+	pub fun ToMat3(self) -> Mat3 {
+		let q = self.Normalize()
+		let xx = q.x * q.x
+		let yy = q.y * q.y
+		let zz = q.z * q.z
+		let xy = q.x * q.y
+		let xz = q.x * q.z
+		let yz = q.y * q.z
+		let wx = q.w * q.x
+		let wy = q.w * q.y
+		let wz = q.w * q.z
+		Mat3{
+			m: [1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy)]
+		}
+	}
+
+	/// Converts `self` to a column-major 4x4 homogeneous rotation matrix.
+
+	pub fun ToMat4(self) -> Mat4 {
+		Mat4.FromMat3(self.ToMat3())
+	}
+
+	/// Returns the shortest 3D angular distance in radians (`[0, PI]`) between orientations `self` and `other`.
+
+	pub fun AngleBetween(self, other: Quat) -> F64 {
+		let qa = self.Normalize()
+		var qb = other.Normalize()
+		if qa.Dot(qb) < 0.0 {
+			qb = -qb
+		}
+		let diffLen = math.Sqrt((qa.x - qb.x) * (qa.x - qb.x) + (qa.y - qb.y) * (qa.y - qb.y) + (qa.z - qb.z) * (qa.z - qb.z) + (qa.w - qb.w) * (qa.w - qb.w))
+		let sumLen = math.Sqrt((qa.x + qb.x) * (qa.x + qb.x) + (qa.y + qb.y) * (qa.y + qb.y) + (qa.z + qb.z) * (qa.z + qb.z) + (qa.w + qb.w) * (qa.w + qb.w))
+		4.0 * math.Atan2(diffLen, sumLen)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Quat, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Quat) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+
+	/// Returns `true` if `self` and `other` represent the same 3D rotation (`q ~= other` or `q ~= -other`).
+
+	pub fun SameRotation(self, other: Quat) -> Bool {
+		let qa = self.Normalize()
+		let qb = other.Normalize()
+		qa.ApproxEq(qb) || qa.ApproxEq(-qb)
+	}
+}
+
+def Quat: Mul, Neg {
+	pub fun Mul(self, rhs: Quat) -> Quat {
+		Quat{
+			x: self.w * rhs.x + self.x * rhs.w + self.y * rhs.z - self.z * rhs.y
+			y: self.w * rhs.y - self.x * rhs.z + self.y * rhs.w + self.z * rhs.x
+			z: self.w * rhs.z + self.x * rhs.y - self.y * rhs.x + self.z * rhs.w
+			w: self.w * rhs.w - self.x * rhs.x - self.y * rhs.y - self.z * rhs.z
+		}
+	}
+
+	pub fun Neg(self) -> Quat {
+		Quat{
+			x: -self.x
+			y: -self.y
+			z: -self.z
+			w: -self.w
+		}
+	}
+}
+
+/// Top-level convenience alias for `Quat.Slerp(a, b, t)`.
+pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat {
+	Quat.Slerp(a, b, t)
+}
+
+pub struct Aabb2 {
+	pub min: Vec2
+	pub max: Vec2
+}
+
+def Aabb2 {
+	// ============================================================================
+	// Aabb2 & Aabb3
+	// ============================================================================
+
+	/// 2D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+
+	/// Creates a valid `Aabb2` from two corners (normalizing `min` and `max` component-wise).
+	pub fun New(p1: Vec2, p2: Vec2) -> Aabb2 {
+		Aabb2{ min: p1.Min(p2); max: p1.Max(p2) }
+	}
+
+	/// Creates an `Aabb2` centered at `center` with non-negative `halfExtents`.
+
+	pub fun FromCenterHalfExtents(center: Vec2, halfExtents: Vec2) -> Aabb2 {
+		let he = halfExtents.Abs()
+		Aabb2{ min: center.Sub(he); max: center.Add(he) }
+	}
+
+	/// Returns the center point `(min + max) * 0.5`.
+
+	pub fun Center(self) -> Vec2 {
+		self.min.Add(self.max).Scale(0.5)
+	}
+
+	/// Returns the full extents `max - min`.
+
+	pub fun Size(self) -> Vec2 {
+		self.max.Sub(self.min)
+	}
+
+	/// Returns the half-extents `(max - min) * 0.5`.
+
+	pub fun HalfExtents(self) -> Vec2 {
+		self.Size().Scale(0.5)
+	}
+
+	/// Returns the 2D area `width * height`.
+
+	pub fun Area(self) -> F64 {
+		let s = self.Size()
+		math.Max(0.0, s.x) * math.Max(0.0, s.y)
+	}
+
+	/// Returns `true` if `p` lies inside or on the boundary of `self`.
+
+	pub fun ContainsPoint(self, p: Vec2) -> Bool {
+		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
+	}
+
+	/// Returns `true` if `other` is completely contained within `self`.
+
+	pub fun ContainsAabb(self, other: Aabb2) -> Bool {
+		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y && other.max.y <= self.max.y
+	}
+
+	/// Returns `true` if `self` and `other` overlap (including touching edges/corners).
+
+	pub fun Intersects(self, other: Aabb2) -> Bool {
+		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y && self.max.y >= other.min.y
+	}
+
+	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+
+	pub fun Intersection(self, other: Aabb2) -> ?Aabb2 {
+		if !self.Intersects(other) { return .None }
+		.Some(Aabb2{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
+	}
+
+	/// Returns the smallest `Aabb2` enclosing both `self` and `other`.
+
+	pub fun Union(self, other: Aabb2) -> Aabb2 {
+		Aabb2{ min: self.min.Min(other.min); max: self.max.Max(other.max) }
+	}
+
+	/// Expands (or shrinks if negative, clamped to `Center()`) all sides outward by scalar `margin`.
+
+	pub fun Expand(self, margin: F64) -> Aabb2 {
+		let d = Vec2.Splat(margin)
+		let lo = self.min.Sub(d)
+		let hi = self.max.Add(d)
+		let c = self.Center()
+		Aabb2{
+			min: Vec2{
+			x: if lo.x <= hi.x { lo.x } else { c.x }
+			y: if lo.y <= hi.y { lo.y } else { c.y }
+		}
+			max: Vec2{
+			x: if lo.x <= hi.x { hi.x } else { c.x }
+			y: if lo.y <= hi.y { hi.y } else { c.y }
+		}
+		}
+	}
+
+	/// Expands `self` minimally so that it contains point `p`.
+
+	pub fun IncludePoint(self, p: Vec2) -> Aabb2 {
+		Aabb2{ min: self.min.Min(p); max: self.max.Max(p) }
+	}
+
+	/// Returns the point in `self` closest to `p`.
+
+	pub fun ClosestPoint(self, p: Vec2) -> Vec2 {
+		p.Clamp(self.min, self.max)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `eps`.
+
+	pub fun ApproxEqEps(self, other: Aabb2, eps: F64) -> Bool {
+		self.min.ApproxEqEps(other.min, eps) && self.max.ApproxEqEps(other.max, eps)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `EPSILON`.
+
+	pub fun ApproxEq(self, other: Aabb2) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+pub struct Aabb3 {
+	pub min: Vec3
+	pub max: Vec3
+}
+
+def Aabb3 {
+	/// 3D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+
+	/// Creates a valid `Aabb3` from two corners (normalizing `min` and `max` component-wise).
+	pub fun New(p1: Vec3, p2: Vec3) -> Aabb3 {
+		Aabb3{ min: p1.Min(p2); max: p1.Max(p2) }
+	}
+
+	/// Creates an `Aabb3` centered at `center` with non-negative `halfExtents`.
+
+	pub fun FromCenterHalfExtents(center: Vec3, halfExtents: Vec3) -> Aabb3 {
+		let he = halfExtents.Abs()
+		Aabb3{ min: center.Sub(he); max: center.Add(he) }
+	}
+
+	/// Returns the center point `(min + max) * 0.5`.
+
+	pub fun Center(self) -> Vec3 {
+		self.min.Add(self.max).Scale(0.5)
+	}
+
+	/// Returns the full extents `max - min`.
+
+	pub fun Size(self) -> Vec3 {
+		self.max.Sub(self.min)
+	}
+
+	/// Returns the half-extents `(max - min) * 0.5`.
+
+	pub fun HalfExtents(self) -> Vec3 {
+		self.Size().Scale(0.5)
+	}
+
+	/// Returns the 3D volume `dx * dy * dz`.
+
+	pub fun Volume(self) -> F64 {
+		let s = self.Size()
+		math.Max(0.0, s.x) * math.Max(0.0, s.y) * math.Max(0.0, s.z)
+	}
+
+	/// Returns the 3D surface area `2 * (dx*dy + dy*dz + dz*dx)`.
+
+	pub fun SurfaceArea(self) -> F64 {
+		let s = self.Size()
+		let dx = math.Max(0.0, s.x)
+		let dy = math.Max(0.0, s.y)
+		let dz = math.Max(0.0, s.z)
+		2.0 * (dx * dy + dy * dz + dz * dx)
+	}
+
+	/// Returns `true` if `p` lies inside or on the boundary of `self`.
+
+	pub fun ContainsPoint(self, p: Vec3) -> Bool {
+		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y && p.z >= self.min.z && p.z <= self.max.z
+	}
+
+	/// Returns `true` if `other` is completely contained within `self`.
+
+	pub fun ContainsAabb(self, other: Aabb3) -> Bool {
+		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y && other.max.y <= self.max.y && other.min.z >= self.min.z && other.max.z <= self.max.z
+	}
+
+	/// Returns `true` if `self` and `other` overlap (including touching faces/edges/corners).
+
+	pub fun Intersects(self, other: Aabb3) -> Bool {
+		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y && self.max.y >= other.min.y && self.min.z <= other.max.z && self.max.z >= other.min.z
+	}
+
+	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+
+	pub fun Intersection(self, other: Aabb3) -> ?Aabb3 {
+		if !self.Intersects(other) { return .None }
+		.Some(Aabb3{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
+	}
+
+	/// Returns the smallest `Aabb3` enclosing both `self` and `other`.
+
+	pub fun Union(self, other: Aabb3) -> Aabb3 {
+		Aabb3{ min: self.min.Min(other.min); max: self.max.Max(other.max) }
+	}
+
+	/// Expands (or shrinks if negative, clamped to `Center()`) all faces outward by scalar `margin`.
+
+	pub fun Expand(self, margin: F64) -> Aabb3 {
+		let d = Vec3.Splat(margin)
+		let lo = self.min.Sub(d)
+		let hi = self.max.Add(d)
+		let c = self.Center()
+		Aabb3{
+			min: Vec3{
+			x: if lo.x <= hi.x { lo.x } else { c.x }
+			y: if lo.y <= hi.y { lo.y } else { c.y }
+			z: if lo.z <= hi.z { lo.z } else { c.z }
+		}
+			max: Vec3{
+			x: if lo.x <= hi.x { hi.x } else { c.x }
+			y: if lo.y <= hi.y { hi.y } else { c.y }
+			z: if lo.z <= hi.z { hi.z } else { c.z }
+		}
+		}
+	}
+
+	/// Expands `self` minimally so that it contains point `p`.
+
+	pub fun IncludePoint(self, p: Vec3) -> Aabb3 {
+		Aabb3{ min: self.min.Min(p); max: self.max.Max(p) }
+	}
+
+	/// Returns the point in `self` closest to `p`.
+
+	pub fun ClosestPoint(self, p: Vec3) -> Vec3 {
+		p.Clamp(self.min, self.max)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `eps`.
+
+	pub fun ApproxEqEps(self, other: Aabb3, eps: F64) -> Bool {
+		self.min.ApproxEqEps(other.min, eps) && self.max.ApproxEqEps(other.max, eps)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `EPSILON`.
+
+	pub fun ApproxEq(self, other: Aabb3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}

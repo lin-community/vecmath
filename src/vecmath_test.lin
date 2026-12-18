@@ -1,0 +1,395 @@
+@file:When(BuildTarget.IS_TEST)
+
+import core.math
+import std.testing
+
+@Test
+fun TestScalarsAndTrigonometry(t: ^testing.Test) {
+	t.Assert(ApproxEq(DegToRad(180.0), PI), "180 deg == PI rad")
+	t.Assert(ApproxEq(DegToRad(360.0), TAU), "360 deg == TAU rad")
+	t.Assert(ApproxEq(RadToDeg(HALF_PI), 90.0), "HALF_PI == 90 deg")
+	t.Assert(ApproxEq(RadToDeg(DegToRad(-135.0)), -135.0), "deg/rad round-trip")
+
+	t.Assert(ApproxEq(Clamp(-5.0, 0.0, 10.0), 0.0), "Clamp low")
+	t.Assert(ApproxEq(Clamp(15.0, 0.0, 10.0), 10.0), "Clamp high")
+	t.Assert(ApproxEq(Clamp(4.2, 0.0, 10.0), 4.2), "Clamp inside")
+	t.Assert(ApproxEq(Lerp(10.0, 30.0, 0.25), 15.0), "Lerp 0.25")
+
+	t.Assert(ApproxEq(SmoothStep(2.0, 6.0, 1.0), 0.0), "SmoothStep below edge0")
+	t.Assert(ApproxEq(SmoothStep(2.0, 6.0, 2.0), 0.0), "SmoothStep at edge0")
+	t.Assert(ApproxEq(SmoothStep(2.0, 6.0, 4.0), 0.5), "SmoothStep midpoint")
+	t.Assert(ApproxEq(SmoothStep(2.0, 6.0, 6.0), 1.0), "SmoothStep at edge1")
+	t.Assert(ApproxEq(SmoothStep(2.0, 6.0, 9.0), 1.0), "SmoothStep above edge1")
+	t.Assert(ApproxEq(SmoothStep(0.0, 1.0, 0.25) + SmoothStep(0.0, 1.0, 0.75), 1.0), "SmoothStep symmetry")
+	t.Assert(ApproxEq(SmoothStep(3.0, 3.0, 3.0), 1.0), "SmoothStep degenerate span")
+
+	t.Assert(ApproxEq(Acos(1.0), 0.0), "Acos(1)")
+	t.Assert(ApproxEq(Acos(0.0), HALF_PI), "Acos(0)")
+	t.Assert(ApproxEq(Acos(-1.0), PI), "Acos(-1)")
+	t.Assert(ApproxEq(Acos(0.5), PI / 3.0), "Acos(0.5)")
+	t.Assert(ApproxEq(Acos(1.00001), 0.0), "Acos clamped > 1")
+	t.Assert(ApproxEq(Asin(0.5), PI / 6.0), "Asin(0.5)")
+	t.Assert(ApproxEq(Asin(-1.00001), -HALF_PI), "Asin clamped < -1")
+}
+
+@Test
+fun TestVec2IdentitiesAndGeometry(t: ^testing.Test) {
+	let a = Vec2.New(3.0, 4.0)
+	let b = Vec2.New(-1.0, 2.0)
+
+	t.Assert((a + b).ApproxEq(Vec2.New(2.0, 6.0)), "Vec2 +")
+	t.Assert(a.Add(b).ApproxEq(Vec2.New(2.0, 6.0)), "Vec2.Add")
+	t.Assert((a - b).ApproxEq(Vec2.New(4.0, 2.0)), "Vec2 -")
+	t.Assert((-a).ApproxEq(Vec2.New(-3.0, -4.0)), "Vec2 unary -")
+	t.Assert(a.Scale(0.5).ApproxEq(Vec2.New(1.5, 2.0)), "Vec2.Scale")
+	t.Assert(ApproxEq(a.Dot(b), 5.0), "Vec2.Dot")
+	t.Assert(ApproxEq(Vec2.UnitX().Cross(Vec2.UnitY()), 1.0), "Vec2 2D Cross +1")
+	t.Assert(ApproxEq(a.Cross(b), -b.Cross(a)), "Vec2 Cross anti-commutative")
+	t.Assert(ApproxEq(a.Dot(a.Perp()), 0.0), "Vec2.Perp orthogonal")
+
+	t.Assert(ApproxEq(a.LenSq(), 25.0), "Vec2.LenSq")
+	t.Assert(ApproxEq(a.Len(), 5.0), "Vec2.Len")
+	t.Assert(ApproxEq(a.Distance(Vec2.Zero()), 5.0), "Vec2.Distance")
+	t.Assert(ApproxEq(a.Normalize().Len(), 1.0), "Vec2.Normalize unit length")
+	t.Assert(Vec2.Zero().Normalize().ApproxEq(Vec2.Zero()), "Vec2.Zero().Normalize() safe")
+
+	let inc = Vec2.New(1.0, -1.0)
+	let refl = inc.Reflect(Vec2.UnitY())
+	t.Assert(refl.ApproxEq(Vec2.New(1.0, 1.0)), "Vec2.Reflect")
+
+	let onto = Vec2.New(2.0, 1.0)
+	let proj = a.Project(onto)
+	let perp = a - proj
+	t.Assert(ApproxEq(perp.Dot(onto), 0.0), "Vec2.Project residual orthogonal")
+	t.Assert(a.Project(Vec2.Zero()).ApproxEq(Vec2.Zero()), "Vec2.Project onto zero safe")
+
+	t.Assert(ApproxEq(Vec2.UnitX().AngleBetween(Vec2.UnitY()), HALF_PI), "Vec2.AngleBetween 90 deg")
+	t.Assert(ApproxEq(Vec2.UnitX().AngleBetween(-Vec2.UnitX()), PI), "Vec2.AngleBetween 180 deg")
+	t.Assert(ApproxEq(Vec2.Zero().AngleBetween(Vec2.UnitX()), 0.0), "Vec2.AngleBetween zero safe")
+	t.Assert(Vec2.UnitX().Rotate(HALF_PI).ApproxEq(Vec2.UnitY()), "Vec2.Rotate 90 deg")
+}
+
+@Test
+fun TestVec3IdentitiesAndGeometry(t: ^testing.Test) {
+	let x = Vec3.UnitX()
+	let y = Vec3.UnitY()
+	let z = Vec3.UnitZ()
+
+	t.Assert(x.Cross(y).ApproxEq(z), "X x Y == Z")
+	t.Assert(y.Cross(z).ApproxEq(x), "Y x Z == X")
+	t.Assert(z.Cross(x).ApproxEq(y), "Z x X == Y")
+
+	let a = Vec3.New(2.5, -1.5, 4.0)
+	let b = Vec3.New(-3.0, 2.0, 1.25)
+	t.Assert(a.Cross(b).ApproxEq(-b.Cross(a)), "Vec3 Cross anti-commutative")
+	t.Assert(ApproxEq(a.Cross(b).Dot(a), 0.0), "(a x b) . a == 0")
+	t.Assert(ApproxEq(a.Cross(b).Dot(b), 0.0), "(a x b) . b == 0")
+
+	// Lagrange's identity: |a x b|^2 + (a . b)^2 == |a|^2 * |b|^2
+	let lhs = a.Cross(b).LenSq() + a.Dot(b) * a.Dot(b)
+	let rhs = a.LenSq() * b.LenSq()
+	t.Assert(ApproxEq(lhs, rhs), "Lagrange identity")
+
+	t.Assert(Vec3.Zero().Normalize().ApproxEq(Vec3.Zero()), "Vec3.Zero().Normalize() safe")
+	t.Assert(ApproxEq(a.Normalize().Len(), 1.0), "Vec3.Normalize unit length")
+	t.Assert(a.Lerp(b, 0.0).ApproxEq(a) && a.Lerp(b, 1.0).ApproxEq(b), "Vec3.Lerp endpoints")
+
+	let n = Vec3.New(0.0, 1.0, 1.0).Normalize()
+	let refl = a.Reflect(n)
+	t.Assert(ApproxEq(refl.Len(), a.Len()), "Vec3.Reflect preserves magnitude")
+
+	let proj = a.Project(b)
+	t.Assert(ApproxEq((a - proj).Dot(b), 0.0), "Vec3.Project orthogonal decomposition")
+	t.Assert(a.Project(Vec3.Zero()).ApproxEq(Vec3.Zero()), "Vec3.Project onto zero safe")
+
+	let angle = a.AngleBetween(b)
+	t.Assert(ApproxEq(math.Cos(angle), a.Normalize().Dot(b.Normalize())), "Vec3.AngleBetween matches dot")
+}
+
+@Test
+fun TestVec4IdentitiesAndHomogeneous(t: ^testing.Test) {
+	let v = Vec4.New(2.0, 4.0, -6.0, 2.0)
+	let u = Vec4.One()
+
+	t.Assert((v + u).ApproxEq(Vec4.New(3.0, 5.0, -5.0, 3.0)), "Vec4 +")
+	t.Assert((v - u).ApproxEq(Vec4.New(1.0, 3.0, -7.0, 1.0)), "Vec4 -")
+	t.Assert((-u).ApproxEq(Vec4.Splat(-1.0)), "Vec4 unary -")
+	t.Assert(ApproxEq(v.Dot(u), 2.0), "Vec4.Dot")
+	t.Assert(ApproxEq(v.Normalize().Len(), 1.0), "Vec4.Normalize unit length")
+	t.Assert(Vec4.Zero().Normalize().ApproxEq(Vec4.Zero()), "Vec4.Zero().Normalize() safe")
+	t.Assert(v.PerspectiveDivide().ApproxEq(Vec3.New(1.0, 2.0, -3.0)), "Vec4.PerspectiveDivide")
+	t.Assert(Vec4.New(3.0, 4.0, 5.0, 0.0).PerspectiveDivide().ApproxEq(Vec3.New(3.0, 4.0, 5.0)), "Vec4.PerspectiveDivide w=0 safe")
+
+	let proj = v.Project(u)
+	t.Assert(ApproxEq((v - proj).Dot(u), 0.0), "Vec4.Project orthogonal")
+	t.Assert(ApproxEq(Vec4.UnitX().AngleBetween(Vec4.UnitW()), HALF_PI), "Vec4.AngleBetween")
+}
+
+@Test
+fun TestMat3TransformsAndInverse(t: ^testing.Test) {
+	let t2 = Mat3.Translate(Vec2.New(10.0, -4.0))
+	t.Assert(ApproxEq(t2.m[6], 10.0) && ApproxEq(t2.m[7], -4.0), "Mat3 column-major translation in col 2")
+	let r2 = Mat3.RotateZ(HALF_PI)
+	let s2 = Mat3.Scale2(Vec2.New(2.0, 3.0))
+	let trs2 = t2 * r2 * s2
+
+	// Point (1, 2) -> scaled (2, 6) -> rotated +90 deg (-6, 2) -> translated (4, -2)
+	t.Assert(trs2.TransformPoint2(Vec2.New(1.0, 2.0)).ApproxEq(Vec2.New(4.0, -2.0)), "Mat3 2D affine TransformPoint2")
+	t.Assert(trs2.TransformDir2(Vec2.New(1.0, 2.0)).ApproxEq(Vec2.New(-6.0, 2.0)), "Mat3 2D TransformDir2 ignores translation")
+
+	t.Assert((t2 * r2).Transpose().ApproxEq(r2.Transpose() * t2.Transpose()), "(AB)^T == B^T A^T")
+	t.Assert(ApproxEq((trs2 * t2).Determinant(), trs2.Determinant() * t2.Determinant()), "det(AB) == det(A)det(B)")
+
+	let inv = match trs2.Inverse() {
+		.Some(m) => m
+		.None => {
+			t.Fail("expected invertible Mat3")
+			Mat3.Zero()
+		}
+	}
+	t.Assert((trs2 * inv).ApproxEq(Mat3.Identity()), "Mat3 * Inverse(Mat3) == Identity")
+	t.Assert((inv * trs2).ApproxEq(Mat3.Identity()), "Inverse(Mat3) * Mat3 == Identity")
+
+	let singular3 = Mat3.FromRows(Vec3.New(1.0, 2.0, 3.0), Vec3.New(4.0, 5.0, 6.0), Vec3.New(7.0, 8.0, 9.0))
+	if let .Some(_) = singular3.Inverse() {
+		t.Fail("expected .None for singular Mat3")
+	}
+}
+
+@Test
+fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
+	let tr = Mat4.Translate(Vec3.New(4.0, -2.0, 7.0))
+	t.Assert(ApproxEq(tr.m[12], 4.0) && ApproxEq(tr.m[13], -2.0) && ApproxEq(tr.m[14], 7.0) && ApproxEq(tr.m[15], 1.0), "Mat4 column-major translation in m[12..15]")
+
+	t.Assert(Mat4.RotateX(0.7).ApproxEq(Mat4.RotateAxis(Vec3.UnitX(), 0.7)), "RotateX == RotateAxis(UnitX)")
+	t.Assert(Mat4.RotateY(-1.1).ApproxEq(Mat4.RotateAxis(Vec3.UnitY(), -1.1)), "RotateY == RotateAxis(UnitY)")
+	t.Assert(Mat4.RotateZ(2.3).ApproxEq(Mat4.RotateAxis(Vec3.UnitZ(), 2.3)), "RotateZ == RotateAxis(UnitZ)")
+
+	let rot = Mat4.RotateZ(HALF_PI)
+	let sc = Mat4.Scale(Vec3.New(2.0, 3.0, 4.0))
+	let model = tr * rot * sc
+
+	let p = Vec3.New(1.0, 2.0, 3.0)
+	// Scale -> (2, 6, 12), RotateZ(+90) -> (-6, 2, 12), Translate -> (-2, 0, 19)
+	t.Assert(model.TransformPoint3(p).ApproxEq(Vec3.New(-2.0, 0.0, 19.0)), "Mat4 TRS TransformPoint3")
+	t.Assert(model.TransformDir3(p).ApproxEq(Vec3.New(-6.0, 2.0, 12.0)), "Mat4 TRS TransformDir3")
+
+	let invModel = match model.Inverse() {
+		.Some(m) => m
+		.None => {
+			t.Fail("expected invertible model Mat4")
+			Mat4.Zero()
+		}
+	}
+	t.Assert((model * invModel).ApproxEq(Mat4.Identity()), "model * Inverse(model) == Identity")
+	t.Assert((invModel * model).ApproxEq(Mat4.Identity()), "Inverse(model) * model == Identity")
+	t.Assert(invModel.TransformPoint3(Vec3.New(-2.0, 0.0, 19.0)).ApproxEq(p), "Inverse TransformPoint3 round-trip")
+
+	// General non-affine 4x4 matrix inversion
+	let general = Mat4.FromRows(Vec4.New(2.0, -1.0, 0.0, 3.0), Vec4.New(1.0, 3.0, -2.0, 1.0), Vec4.New(0.0, 2.0, 4.0, -1.0), Vec4.New(1.0, -1.0, 1.0, 5.0))
+	let invGen = match general.Inverse() {
+		.Some(m) => m
+		.None => {
+			t.Fail("expected general Mat4 to be invertible")
+			Mat4.Zero()
+		}
+	}
+	t.Assert((general * invGen).ApproxEq(Mat4.Identity()), "general Mat4 * Inverse == Identity")
+	t.Assert((invGen * general).ApproxEq(Mat4.Identity()), "Inverse * general Mat4 == Identity")
+	t.Assert((general * model).Transpose().ApproxEq(model.Transpose() * general.Transpose()), "Mat4 (AB)^T == B^T A^T")
+	t.Assert(ApproxEq((general * model).Determinant(), general.Determinant() * model.Determinant()), "Mat4 det(AB) == det(A)det(B)")
+
+	// Small uniform scale (det = 1e-6) must still be invertible
+	let smallScale = Mat4.Scale(Vec3.Splat(0.01))
+	if let .None = smallScale.Inverse() {
+		t.Fail("0.01 uniform scale Mat4 must remain invertible")
+	}
+
+	// Singular matrices MUST return .None
+	if let .Some(_) = Mat4.Zero().Inverse() {
+		t.Fail("expected .None for Mat4.Zero().Inverse()")
+	}
+	let rankDeficient = Mat4.FromRows(Vec4.New(1.0, 2.0, 3.0, 4.0), Vec4.New(2.0, 4.0, 6.0, 8.0), Vec4.New(0.0, 1.0, 0.0, 1.0), Vec4.New(0.0, 0.0, 1.0, 1.0))
+	if let .Some(_) = rankDeficient.Inverse() {
+		t.Fail("expected .None for rank-deficient singular Mat4")
+	}
+	if let .Some(_) = Mat4.Scale(Vec3.New(1.0, 0.0, 1.0)).Inverse() {
+		t.Fail("expected .None for planar projection singular Mat4")
+	}
+}
+
+@Test
+fun TestQuatRotationsAndMat4Equivalence(t: ^testing.Test) {
+	let axis = Vec3.New(2.0, -3.0, 5.0).Normalize()
+	let angle = 1.2345
+	let q = Quat.FromAxisAngle(axis, angle)
+	t.Assert(ApproxEq(q.Len(), 1.0), "FromAxisAngle unit norm")
+
+	let aa = q.ToAxisAngle()
+	t.Assert(aa.0.ApproxEq(axis) && ApproxEq(aa.1, angle), "ToAxisAngle round-trip")
+	let aaNeg = (-q).ToAxisAngle()
+	t.Assert(aaNeg.0.ApproxEq(axis) && ApproxEq(aaNeg.1, angle), "ToAxisAngle antipodal round-trip")
+	let aaId = Quat.Identity().ToAxisAngle()
+	t.Assert(ApproxEq(aaId.1, 0.0), "Identity ToAxisAngle angle == 0")
+
+	let mAxis = Mat4.RotateAxis(axis, angle)
+	t.Assert(q.ToMat4().ApproxEq(mAxis), "Quat.ToMat4 == Mat4.RotateAxis")
+
+	let v = Vec3.New(-4.5, 1.25, 3.75)
+	t.Assert(q.RotateVec3(v).ApproxEq(mAxis.TransformPoint3(v)), "Quat.RotateVec3 == Mat4.RotateAxis.TransformPoint3")
+
+	// Quaternion multiplication matches matrix composition
+	let q2 = Quat.FromAxisAngle(Vec3.New(-1.0, 4.0, 2.0), -0.85)
+	let q12 = q * q2
+	t.Assert(q12.RotateVec3(v).ApproxEq(q.RotateVec3(q2.RotateVec3(v))), "(q1 * q2).RotateVec3 == q1(q2(v))")
+	t.Assert(q12.ToMat4().ApproxEq(q.ToMat4() * q2.ToMat4()), "(q1 * q2).ToMat4 == q1.ToMat4 * q2.ToMat4")
+
+	// Non-unit quaternion inverse: q * q^-1 == Identity
+	let nonUnit = Quat.New(1.5, -2.0, 0.5, 3.0)
+	t.Assert((nonUnit * nonUnit.Inverse()).ApproxEq(Quat.Identity()), "non-unit Quat * Inverse == Identity")
+
+	// FromEuler(pitch, yaw, roll) == qYaw * qPitch * qRoll
+	let pitch = 0.35
+	let yaw = -0.9
+	let roll = 0.6
+	let qEuler = Quat.FromEuler(pitch, yaw, roll)
+	let qExpected = Quat.FromAxisAngle(Vec3.UnitY(), yaw) * Quat.FromAxisAngle(Vec3.UnitX(), pitch) * Quat.FromAxisAngle(Vec3.UnitZ(), roll)
+	t.Assert(qEuler.ApproxEq(qExpected), "FromEuler matches YXZ intrinsic composition")
+}
+
+@Test
+fun TestQuatSlerpMidpointAntipodalAndCollinear(t: ^testing.Test) {
+	let axis = Vec3.New(1.0, 2.0, -1.0).Normalize()
+	let q0 = Quat.FromAxisAngle(axis, 0.0)
+	let q90 = Quat.FromAxisAngle(axis, HALF_PI)
+
+	t.Assert(Quat.Slerp(q0, q90, 0.0).SameRotation(q0), "Slerp t=0")
+	t.Assert(Quat.Slerp(q0, q90, 1.0).SameRotation(q90), "Slerp t=1")
+
+	let q45 = Quat.Slerp(q0, q90, 0.5)
+	let expected45 = Quat.FromAxisAngle(axis, PI / 4.0)
+	t.Assert(q45.SameRotation(expected45), "Slerp midpoint == 45 deg")
+	t.Assert(Quat.Slerp(q0, q90, 0.25).SameRotation(Quat.FromAxisAngle(axis, PI / 8.0)), "Slerp quarter == 22.5 deg")
+
+	// Antipodal shortest-arc test: -q90 has dot < 0 with q0, must STILL interpolate through +45 deg!
+	let q90Antipodal = -q90
+	t.Assert(q0.Dot(q90Antipodal) < 0.0, "antipodal quaternion has negative dot")
+	let midAntipodal = Quat.Slerp(q0, q90Antipodal, 0.5)
+	t.Assert(midAntipodal.SameRotation(expected45), "Slerp antipodal shortest arc midpoint == +45 deg")
+	t.Assert(ApproxEq(q0.AngleBetween(midAntipodal), PI / 4.0), "AngleBetween midpoint is PI/4, not 3*PI/4")
+
+	// Exact opposite sign (-q vs +q) represents identical rotation -> midpoint stays at q
+	t.Assert(Quat.Slerp(q90, -q90, 0.5).SameRotation(q90), "Slerp(q, -q, 0.5) stays on same rotation")
+
+	// Near-collinear linear fallback (dot > 0.9995)
+	let qTiny = Quat.FromAxisAngle(Vec3.UnitY(), 1e-4)
+	let midTiny = Slerp(q0, qTiny, 0.5)
+	t.Assert(ApproxEq(midTiny.Len(), 1.0), "near-collinear Slerp unit length")
+	t.Assert(midTiny.SameRotation(Quat.FromAxisAngle(Vec3.UnitY(), 0.5e-4)), "near-collinear Slerp midpoint")
+}
+
+@Test
+fun TestLookAtPerspectiveAndOrthographicFrustum(t: ^testing.Test) {
+	let eye = Vec3.New(0.0, 3.0, 10.0)
+	let target = Vec3.New(0.0, 3.0, 0.0)
+	let view = Mat4.LookAt(eye, target, Vec3.UnitY())
+
+	t.Assert(view.TransformPoint3(eye).ApproxEq(Vec3.Zero()), "LookAt maps eye to view origin")
+	t.Assert(view.TransformPoint3(target).ApproxEq(Vec3.New(0.0, 0.0, -10.0)), "LookAt maps target to -Z")
+
+	// Collinear up vector fallback (looking straight down -Y with +Y up)
+	let topDown = Mat4.LookAt(Vec3.New(0.0, 5.0, 0.0), Vec3.Zero(), Vec3.UnitY())
+	t.Assert(ApproxEq(topDown.Determinant(), 1.0), "LookAt collinear up fallback stays orthonormal")
+
+	let fovY = HALF_PI // 90 deg -> tan(fovY / 2) == 1.0
+	let aspect = 2.0
+	let zNear = 1.0
+	let zFar = 100.0
+	let proj = Mat4.Perspective(fovY, aspect, zNear, zFar)
+	let vp = proj * view
+
+	// World point on near plane center: eye + (0, 0, -zNear) == (0, 3, 9) -> NDC (0, 0, -1)
+	t.Assert(vp.TransformPoint3(Vec3.New(0.0, 3.0, 9.0)).ApproxEq(Vec3.New(0.0, 0.0, -1.0)), "Perspective near plane center -> NDC z=-1")
+	// World point on far plane center: eye + (0, 0, -zFar) == (0, 3, -90) -> NDC (0, 0, +1)
+	t.Assert(vp.TransformPoint3(Vec3.New(0.0, 3.0, -90.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)), "Perspective far plane center -> NDC z=+1")
+	// Top-right corner of near frustum in view space: (aspect * zNear, zNear, -zNear) == (2, 1, -1) -> NDC (+1, +1, -1)
+	t.Assert(proj.TransformPoint3(Vec3.New(2.0, 1.0, -1.0)).ApproxEq(Vec3.New(1.0, 1.0, -1.0)), "Perspective top-right near corner -> (+1, +1, -1)")
+	// Bottom-left corner of far frustum in view space: (-aspect * zFar, -zFar, -zFar) == (-200, -100, -100) -> NDC (-1, -1, +1)
+	t.Assert(proj.TransformPoint3(Vec3.New(-200.0, -100.0, -100.0)).ApproxEq(Vec3.New(-1.0, -1.0, 1.0)), "Perspective bottom-left far corner -> (-1, -1, +1)")
+
+	// WebGPU/Vulkan [0, 1] depth variant
+	let projZO = Mat4.PerspectiveZO(fovY, aspect, zNear, zFar)
+	t.Assert(projZO.TransformPoint3(Vec3.New(0.0, 0.0, -1.0)).ApproxEq(Vec3.New(0.0, 0.0, 0.0)), "PerspectiveZO near -> z=0")
+	t.Assert(projZO.TransformPoint3(Vec3.New(0.0, 0.0, -100.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)), "PerspectiveZO far -> z=1")
+
+	// Orthographic projection
+	let ortho = Mat4.Orthographic(-10.0, 10.0, -5.0, 5.0, 1.0, 21.0)
+	t.Assert(ortho.TransformPoint3(Vec3.New(-10.0, -5.0, -1.0)).ApproxEq(Vec3.New(-1.0, -1.0, -1.0)), "Orthographic min corner")
+	t.Assert(ortho.TransformPoint3(Vec3.New(10.0, 5.0, -21.0)).ApproxEq(Vec3.New(1.0, 1.0, 1.0)), "Orthographic max corner")
+	t.Assert(ortho.TransformPoint3(Vec3.New(0.0, 0.0, -11.0)).ApproxEq(Vec3.Zero()), "Orthographic center")
+}
+
+@Test
+fun TestAabb2AndAabb3Geometry(t: ^testing.Test) {
+	// Reversed corners normalize automatically
+	let b2 = Aabb2.New(Vec2.New(4.0, -1.0), Vec2.New(-2.0, 3.0))
+	t.Assert(b2.min.ApproxEq(Vec2.New(-2.0, -1.0)) && b2.max.ApproxEq(Vec2.New(4.0, 3.0)), "Aabb2.New normalizes corners")
+	t.Assert(b2.Center().ApproxEq(Vec2.New(1.0, 1.0)), "Aabb2.Center")
+	t.Assert(ApproxEq(b2.Area(), 24.0), "Aabb2.Area")
+	t.Assert(b2.ContainsPoint(Vec2.New(4.0, 0.0)), "Aabb2.ContainsPoint boundary")
+	t.Assert(!b2.ContainsPoint(Vec2.New(4.1, 0.0)), "Aabb2.ContainsPoint outside")
+	let b2Other = Aabb2.FromCenterHalfExtents(Vec2.New(5.0, 2.0), Vec2.New(2.0, 2.0))
+	t.Assert(b2.Intersects(b2Other), "Aabb2.Intersects")
+	t.Assert(b2.Union(b2Other).ApproxEq(Aabb2.New(Vec2.New(-2.0, -1.0), Vec2.New(7.0, 4.0))), "Aabb2.Union")
+	t.Assert(b2.Expand(1.0).ApproxEq(Aabb2.New(Vec2.New(-3.0, -2.0), Vec2.New(5.0, 4.0))), "Aabb2.Expand")
+
+	// Aabb3 tests
+	let a = Aabb3.FromCenterHalfExtents(Vec3.New(0.0, 0.0, 0.0), Vec3.New(2.0, 3.0, 4.0))
+	t.Assert(a.min.ApproxEq(Vec3.New(-2.0, -3.0, -4.0)) && a.max.ApproxEq(Vec3.New(2.0, 3.0, 4.0)), "Aabb3.FromCenterHalfExtents")
+	t.Assert(ApproxEq(a.Volume(), 192.0), "Aabb3.Volume")
+	t.Assert(a.ContainsPoint(Vec3.Zero()), "Aabb3.ContainsPoint center")
+	t.Assert(a.ContainsPoint(Vec3.New(2.0, -3.0, 4.0)), "Aabb3.ContainsPoint corner")
+	t.Assert(!a.ContainsPoint(Vec3.New(2.01, 0.0, 0.0)), "Aabb3.ContainsPoint outside")
+
+	let b = Aabb3.New(Vec3.New(1.0, 1.0, 1.0), Vec3.New(5.0, 6.0, 7.0))
+	let disjoint = Aabb3.New(Vec3.New(3.0, 0.0, 0.0), Vec3.New(6.0, 2.0, 2.0))
+	let touching = Aabb3.New(Vec3.New(2.0, 0.0, 0.0), Vec3.New(4.0, 1.0, 1.0))
+
+	t.Assert(a.Intersects(b), "Aabb3 overlapping Intersects")
+	t.Assert(!a.Intersects(disjoint), "Aabb3 disjoint !Intersects")
+	t.Assert(a.Intersects(touching), "Aabb3 touching face Intersects")
+
+	if let .Some(overlap) = a.Intersection(b) {
+		t.Assert(overlap.ApproxEq(Aabb3.New(Vec3.New(1.0, 1.0, 1.0), Vec3.New(2.0, 3.0, 4.0))), "Aabb3.Intersection box")
+	} else {
+		t.Fail("expected Aabb3.Intersection to return .Some")
+	}
+	if let .Some(_) = a.Intersection(disjoint) {
+		t.Fail("expected disjoint Aabb3.Intersection to return .None")
+	}
+
+	let u = a.Union(b)
+	t.Assert(u.ApproxEq(Aabb3.New(Vec3.New(-2.0, -3.0, -4.0), Vec3.New(5.0, 6.0, 7.0))), "Aabb3.Union")
+	t.Assert(u.ContainsAabb(a) && u.ContainsAabb(b), "Union contains both Aabb3s")
+
+	let expanded = a.Expand(0.5)
+	t.Assert(expanded.ApproxEq(Aabb3.New(Vec3.New(-2.5, -3.5, -4.5), Vec3.New(2.5, 3.5, 4.5))), "Aabb3.Expand positive")
+	let collapsed = a.Expand(-10.0)
+	t.Assert(collapsed.min.ApproxEq(Vec3.Zero()) && collapsed.max.ApproxEq(Vec3.Zero()), "Aabb3.Expand negative clamps to center")
+	t.Assert(a.ClosestPoint(Vec3.New(10.0, -1.0, -9.0)).ApproxEq(Vec3.New(2.0, -1.0, -4.0)), "Aabb3.ClosestPoint")
+}
+
+@NoGC
+fun ComputeNoGCTransformSample() -> Vec3 {
+	let q = Quat.FromAxisAngle(Vec3.UnitY(), HALF_PI)
+	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), q, Vec3.Splat(2.0))
+	let bounds = Aabb3.FromCenterHalfExtents(Vec3.Zero(), Vec3.One()).Expand(1.0)
+	m.TransformPoint3(bounds.max)
+}
+
+@Test
+fun TestNoGCCompatibility(t: ^testing.Test) {
+	// box.max == (2, 2, 2) -> scale 2 -> (4, 4, 4) -> RotateY(+90) (+Z -> +X, +X -> -Z) -> (4, 4, -4) -> translate +(1, 2, 3) -> (5, 6, -1)
+	let p = ComputeNoGCTransformSample()
+	t.Assert(p.ApproxEq(Vec3.New(5.0, 6.0, -1.0)), "@NoGC end-to-end transform")
+}
