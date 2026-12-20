@@ -22,6 +22,37 @@ const ZERO_LEN_SQ_EPS: F64 = 1e-30
 const SINGULAR_DET_EPS: F64 = 1e-12
 const SLERP_LINEAR_DOT: F64 = 0.9995
 const TWO: F64 = 2.0
+const F64_MAX: F64 = 1.7976931348623157e308
+
+fun Len2(x: F64, y: F64) -> F64 {
+	let m = math.Max(math.Abs(x), math.Abs(y))
+	if m == 0.0 { return 0.0 }
+	if m > F64_MAX { return m }
+	let sx = x / m
+	let sy = y / m
+	m * math.Sqrt(sx * sx + sy * sy)
+}
+
+fun Len3(x: F64, y: F64, z: F64) -> F64 {
+	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Abs(z))
+	if m == 0.0 { return 0.0 }
+	if m > F64_MAX { return m }
+	let sx = x / m
+	let sy = y / m
+	let sz = z / m
+	m * math.Sqrt(sx * sx + sy * sy + sz * sz)
+}
+
+fun Len4(x: F64, y: F64, z: F64, w: F64) -> F64 {
+	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Max(math.Abs(z), math.Abs(w)))
+	if m == 0.0 { return 0.0 }
+	if m > F64_MAX { return m }
+	let sx = x / m
+	let sy = y / m
+	let sz = z / m
+	let sw = w / m
+	m * math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
+}
 
 /// Archimedes' constant ($\pi$).
 
@@ -168,10 +199,10 @@ def Vec2 {
 		self.Dot(self)
 	}
 
-	/// Returns the Euclidean length.
+	/// Returns the Euclidean length (scale-safe for extreme magnitudes).
 
 	pub fun Len(self) -> F64 {
-		math.Sqrt(self.LenSq())
+		Len2(self.x, self.y)
 	}
 
 	/// Returns the squared distance between `self` and `other`.
@@ -186,12 +217,15 @@ def Vec2 {
 		self.Sub(other).Len()
 	}
 
-	/// Returns a unit-length vector in the direction of `self`, or `Vec2.Zero()` if near zero.
+	/// Returns a unit-length vector in the direction of `self`, or `Vec2.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec2 {
-		let len = self.Len()
-		if len <= ZERO_LEN_EPS { return Vec2.Zero() }
-		self.Scale(1.0 / len)
+		let m = math.Max(math.Abs(self.x), math.Abs(self.y))
+		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
+		let sx = self.x / m
+		let sy = self.y / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy)
+		Vec2{ x: sx * inv; y: sy * inv }
 	}
 
 	/// Linearly interpolates between `self` and `other` by factor `t`.
@@ -206,26 +240,30 @@ def Vec2 {
 		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
 	}
 
-	/// Projects `self` orthogonally onto `onto`, returning `Vec2.Zero()` if `onto` is near zero.
+	/// Projects `self` orthogonally onto `onto`, returning `Vec2.Zero()` if `onto` is zero.
 
 	pub fun Project(self, onto: Vec2) -> Vec2 {
-		let denom = onto.LenSq()
-		if denom <= ZERO_LEN_SQ_EPS { return Vec2.Zero() }
-		onto.Scale(self.Dot(onto) / denom)
+		let m = math.Max(math.Abs(onto.x), math.Abs(onto.y))
+		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
+		let ux = onto.x / m
+		let uy = onto.y / m
+		let uLenSq = ux * ux + uy * uy
+		let sm = math.Max(math.Abs(self.x), math.Abs(self.y))
+		if !(sm > 0.0) || sm > F64_MAX { return Vec2.Zero() }
+		let scale = sm * ((self.x / sm * ux + self.y / sm * uy) / uLenSq)
+		Vec2{ x: ux * scale; y: uy * scale }
 	}
 
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec2) -> F64 {
-		let la2 = self.LenSq()
-		let lb2 = other.LenSq()
-		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
-		let invA = 1.0 / math.Sqrt(la2)
-		let invB = 1.0 / math.Sqrt(lb2)
-		let ux = self.x * invA
-		let uy = self.y * invA
-		let vx = other.x * invB
-		let vy = other.y * invB
+		let u = self.Normalize()
+		let v = other.Normalize()
+		if u.x == 0.0 && u.y == 0.0 || v.x == 0.0 && v.y == 0.0 { return 0.0 }
+		let ux = u.x
+		let uy = u.y
+		let vx = v.x
+		let vy = v.y
 		let dx = ux - vx
 		let dy = uy - vy
 		let sx = ux + vx
@@ -384,10 +422,10 @@ def Vec3 {
 		self.Dot(self)
 	}
 
-	/// Returns the Euclidean length.
+	/// Returns the Euclidean length (scale-safe for extreme magnitudes).
 
 	pub fun Len(self) -> F64 {
-		math.Sqrt(self.LenSq())
+		Len3(self.x, self.y, self.z)
 	}
 
 	/// Returns the squared distance between `self` and `other`.
@@ -402,12 +440,16 @@ def Vec3 {
 		self.Sub(other).Len()
 	}
 
-	/// Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if near zero.
+	/// Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec3 {
-		let len = self.Len()
-		if len <= ZERO_LEN_EPS { return Vec3.Zero() }
-		self.Scale(1.0 / len)
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		let sx = self.x / m
+		let sy = self.y / m
+		let sz = self.z / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz)
+		Vec3{ x: sx * inv; y: sy * inv; z: sz * inv }
 	}
 
 	/// Linearly interpolates between `self` and `other` by factor `t`.
@@ -426,28 +468,35 @@ def Vec3 {
 		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
 	}
 
-	/// Projects `self` orthogonally onto `onto`, returning `Vec3.Zero()` if `onto` is near zero.
+	/// Projects `self` orthogonally onto `onto`, returning `Vec3.Zero()` if `onto` is zero.
 
 	pub fun Project(self, onto: Vec3) -> Vec3 {
-		let denom = onto.LenSq()
-		if denom <= ZERO_LEN_SQ_EPS { return Vec3.Zero() }
-		onto.Scale(self.Dot(onto) / denom)
+		let m = math.Max(math.Max(math.Abs(onto.x), math.Abs(onto.y)), math.Abs(onto.z))
+		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		let ux = onto.x / m
+		let uy = onto.y / m
+		let uz = onto.z / m
+		let uLenSq = ux * ux + uy * uy + uz * uz
+		let sm = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		if !(sm > 0.0) || sm > F64_MAX { return Vec3.Zero() }
+		let scale = sm * ((self.x / sm * ux + self.y / sm * uy + self.z / sm * uz) / uLenSq)
+		Vec3{ x: ux * scale; y: uy * scale; z: uz * scale }
 	}
 
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec3) -> F64 {
-		let la2 = self.LenSq()
-		let lb2 = other.LenSq()
-		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
-		let invA = 1.0 / math.Sqrt(la2)
-		let invB = 1.0 / math.Sqrt(lb2)
-		let ux = self.x * invA
-		let uy = self.y * invA
-		let uz = self.z * invA
-		let vx = other.x * invB
-		let vy = other.y * invB
-		let vz = other.z * invB
+		let u = self.Normalize()
+		let v = other.Normalize()
+		if u.x == 0.0 && u.y == 0.0 && u.z == 0.0 || v.x == 0.0 && v.y == 0.0 && v.z == 0.0 {
+			return 0.0
+		}
+		let ux = u.x
+		let uy = u.y
+		let uz = u.z
+		let vx = v.x
+		let vy = v.y
+		let vz = v.z
 		let dx = ux - vx
 		let dy = uy - vy
 		let dz = uz - vz
@@ -676,10 +725,10 @@ def Vec4 {
 		self.Dot(self)
 	}
 
-	/// Returns the Euclidean length.
+	/// Returns the Euclidean length (scale-safe for extreme magnitudes).
 
 	pub fun Len(self) -> F64 {
-		math.Sqrt(self.LenSq())
+		Len4(self.x, self.y, self.z, self.w)
 	}
 
 	/// Returns the squared distance between `self` and `other`.
@@ -694,12 +743,22 @@ def Vec4 {
 		self.Sub(other).Len()
 	}
 
-	/// Returns a unit-length vector in the direction of `self`, or `Vec4.Zero()` if near zero.
+	/// Returns a unit-length vector in the direction of `self`, or `Vec4.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec4 {
-		let len = self.Len()
-		if len <= ZERO_LEN_EPS { return Vec4.Zero() }
-		self.Scale(1.0 / len)
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
+		let sx = self.x / m
+		let sy = self.y / m
+		let sz = self.z / m
+		let sw = self.w / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
+		Vec4{
+			x: sx * inv
+			y: sy * inv
+			z: sz * inv
+			w: sw * inv
+		}
 	}
 
 	/// Linearly interpolates between `self` and `other` by factor `t`.
@@ -719,30 +778,43 @@ def Vec4 {
 		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
 	}
 
-	/// Projects `self` orthogonally onto `onto`, returning `Vec4.Zero()` if `onto` is near zero.
+	/// Projects `self` orthogonally onto `onto`, returning `Vec4.Zero()` if `onto` is zero.
 
 	pub fun Project(self, onto: Vec4) -> Vec4 {
-		let denom = onto.LenSq()
-		if denom <= ZERO_LEN_SQ_EPS { return Vec4.Zero() }
-		onto.Scale(self.Dot(onto) / denom)
+		let m = math.Max(math.Max(math.Abs(onto.x), math.Abs(onto.y)), math.Max(math.Abs(onto.z), math.Abs(onto.w)))
+		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
+		let ux = onto.x / m
+		let uy = onto.y / m
+		let uz = onto.z / m
+		let uw = onto.w / m
+		let uLenSq = ux * ux + uy * uy + uz * uz + uw * uw
+		let sm = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(sm > 0.0) || sm > F64_MAX { return Vec4.Zero() }
+		let scale = sm * ((self.x / sm * ux + self.y / sm * uy + self.z / sm * uz + self.w / sm * uw) / uLenSq)
+		Vec4{
+			x: ux * scale
+			y: uy * scale
+			z: uz * scale
+			w: uw * scale
+		}
 	}
 
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec4) -> F64 {
-		let la2 = self.LenSq()
-		let lb2 = other.LenSq()
-		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
-		let invA = 1.0 / math.Sqrt(la2)
-		let invB = 1.0 / math.Sqrt(lb2)
-		let ux = self.x * invA
-		let uy = self.y * invA
-		let uz = self.z * invA
-		let uw = self.w * invA
-		let vx = other.x * invB
-		let vy = other.y * invB
-		let vz = other.z * invB
-		let vw = other.w * invB
+		let u = self.Normalize()
+		let v = other.Normalize()
+		if u.x == 0.0 && u.y == 0.0 && u.z == 0.0 && u.w == 0.0 || v.x == 0.0 && v.y == 0.0 && v.z == 0.0 && v.w == 0.0 {
+			return 0.0
+		}
+		let ux = u.x
+		let uy = u.y
+		let uz = u.z
+		let uw = u.w
+		let vx = v.x
+		let vy = v.y
+		let vz = v.z
+		let vw = v.w
 		let dx = ux - vx
 		let dy = uy - vy
 		let dz = uz - vz
@@ -1639,23 +1711,27 @@ def Quat {
 		self.Dot(self)
 	}
 
-	/// Returns the quaternion norm `sqrt(x^2 + y^2 + z^2 + w^2)`.
+	/// Returns the quaternion norm `sqrt(x^2 + y^2 + z^2 + w^2)` (scale-safe for extreme magnitudes).
 
 	pub fun Len(self) -> F64 {
-		math.Sqrt(self.LenSq())
+		Len4(self.x, self.y, self.z, self.w)
 	}
 
-	/// Normalizes `self` to unit length, returning `Quat.Identity()` if near zero.
+	/// Normalizes `self` to unit length, returning `Quat.Identity()` if `self` is zero.
 
 	pub fun Normalize(self) -> Quat {
-		let len = self.Len()
-		if len <= ZERO_LEN_EPS { return Quat.Identity() }
-		let inv = 1.0 / len
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		let sx = self.x / m
+		let sy = self.y / m
+		let sz = self.z / m
+		let sw = self.w / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
 		Quat{
-			x: self.x * inv
-			y: self.y * inv
-			z: self.z * inv
-			w: self.w * inv
+			x: sx * inv
+			y: sy * inv
+			z: sz * inv
+			w: sw * inv
 		}
 	}
 
@@ -1673,14 +1749,18 @@ def Quat {
 	/// Returns the multiplicative inverse `Conjugate(self) / LenSq(self)`, or `Quat.Identity()` if zero.
 
 	pub fun Inverse(self) -> Quat {
-		let lenSq = self.LenSq()
-		if lenSq <= ZERO_LEN_SQ_EPS { return Quat.Identity() }
-		let inv = 1.0 / lenSq
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		let ux = self.x / m
+		let uy = self.y / m
+		let uz = self.z / m
+		let uw = self.w / m
+		let invScaled = 1.0 / (ux * ux + uy * uy + uz * uz + uw * uw)
 		Quat{
-			x: -self.x * inv
-			y: -self.y * inv
-			z: -self.z * inv
-			w: self.w * inv
+			x: -ux * invScaled / m
+			y: -uy * invScaled / m
+			z: -uz * invScaled / m
+			w: uw * invScaled / m
 		}
 	}
 
