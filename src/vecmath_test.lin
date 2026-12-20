@@ -141,7 +141,6 @@ fun TestMat3TransformsAndInverse(t: ^testing.Test) {
 	t.Assert(ApproxEq((trs2 * t2).Determinant(), trs2.Determinant() * t2.Determinant()), "det(AB) == det(A)det(B)")
 
 	let inv = match trs2.Inverse() {
-
 		.Some(m) => m
 		.None => {
 			t.Fail("expected invertible Mat3")
@@ -177,7 +176,6 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	t.Assert(model.TransformDir3(p).ApproxEq(Vec3.New(-6.0, 2.0, 12.0)), "Mat4 TRS TransformDir3")
 
 	let invModel = match model.Inverse() {
-
 		.Some(m) => m
 		.None => {
 			t.Fail("expected invertible model Mat4")
