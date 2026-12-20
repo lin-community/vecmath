@@ -141,12 +141,14 @@ fun TestMat3TransformsAndInverse(t: ^testing.Test) {
 	t.Assert(ApproxEq((trs2 * t2).Determinant(), trs2.Determinant() * t2.Determinant()), "det(AB) == det(A)det(B)")
 
 	let inv = match trs2.Inverse() {
+
 		.Some(m) => m
 		.None => {
 			t.Fail("expected invertible Mat3")
 			Mat3.Zero()
 		}
 	}
+
 	t.Assert((trs2 * inv).ApproxEq(Mat3.Identity()), "Mat3 * Inverse(Mat3) == Identity")
 	t.Assert((inv * trs2).ApproxEq(Mat3.Identity()), "Inverse(Mat3) * Mat3 == Identity")
 
@@ -175,12 +177,14 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	t.Assert(model.TransformDir3(p).ApproxEq(Vec3.New(-6.0, 2.0, 12.0)), "Mat4 TRS TransformDir3")
 
 	let invModel = match model.Inverse() {
+
 		.Some(m) => m
 		.None => {
 			t.Fail("expected invertible model Mat4")
 			Mat4.Zero()
 		}
 	}
+
 	t.Assert((model * invModel).ApproxEq(Mat4.Identity()), "model * Inverse(model) == Identity")
 	t.Assert((invModel * model).ApproxEq(Mat4.Identity()), "Inverse(model) * model == Identity")
 	t.Assert(invModel.TransformPoint3(Vec3.New(-2.0, 0.0, 19.0)).ApproxEq(p), "Inverse TransformPoint3 round-trip")
@@ -392,4 +396,164 @@ fun TestNoGCCompatibility(t: ^testing.Test) {
 	// box.max == (2, 2, 2) -> scale 2 -> (4, 4, 4) -> RotateY(+90) (+Z -> +X, +X -> -Z) -> (4, 4, -4) -> translate +(1, 2, 3) -> (5, 6, -1)
 	let p = ComputeNoGCTransformSample()
 	t.Assert(p.ApproxEq(Vec3.New(5.0, 6.0, -1.0)), "@NoGC end-to-end transform")
+}
+
+@Test
+fun TestDegToRadConstantsAndConversions(t: ^testing.Test) {
+	t.Assert(ApproxEqEps(DegToRad(1.0), DEG_TO_RAD, 1e-18), "DegToRad uses DEG_TO_RAD constant")
+	t.Assert(ApproxEqEps(RadToDeg(1.0), RAD_TO_DEG, 1e-15), "RadToDeg uses RAD_TO_DEG constant")
+	t.Assert(ApproxEqEps(DEG_TO_RAD * RAD_TO_DEG, 1.0, 1e-15), "DEG_TO_RAD * RAD_TO_DEG == 1")
+	t.Assert(ApproxEqEps(DegToRad(180.0), PI, 1e-15), "180 deg == PI")
+	t.Assert(ApproxEqEps(DegToRad(90.0), HALF_PI, 1e-15), "90 deg == HALF_PI")
+	t.Assert(ApproxEqEps(RadToDeg(TAU), 360.0, 1e-12), "TAU == 360 deg")
+}
+
+@Test
+fun TestEulerGimbalLock(t: ^testing.Test) {
+	// At pitch = +90 deg, intrinsic YXZ Euler angles depend only on (yaw - roll)
+	let lockPosA = Quat.FromEuler(HALF_PI, 0.9, 0.4)
+	let lockPosB = Quat.FromEuler(HALF_PI, 0.5, 0.0)
+	t.Assert(ApproxEq(lockPosA.Len(), 1.0), "gimbal lock +90 quat stays unit length")
+	t.Assert(lockPosA.ApproxEq(lockPosB), "gimbal lock +90: yaw-roll 0.5 equals yaw 0.5 roll 0")
+	t.Assert(lockPosA.SameRotation(lockPosB), "gimbal lock +90 same rotation")
+
+	// At pitch = -90 deg, intrinsic YXZ Euler angles depend only on (yaw + roll)
+	let lockNegA = Quat.FromEuler(-HALF_PI, 0.9, 0.4)
+	let lockNegB = Quat.FromEuler(-HALF_PI, 1.3, 0.0)
+	t.Assert(ApproxEq(lockNegA.Len(), 1.0), "gimbal lock -90 quat stays unit length")
+	t.Assert(lockNegA.ApproxEq(lockNegB), "gimbal lock -90: yaw+roll 1.3 equals yaw 1.3 roll 0")
+
+	// No NaN/Infinity at exact gimbal lock angles
+	t.Assert(lockPosA.w == lockPosA.w && lockPosA.x == lockPosA.x, "no NaN at gimbal lock")
+
+	// Near gimbal lock remains continuous and unit length
+	let nearLock = Quat.FromEuler(HALF_PI - 1e-7, 0.9, 0.4)
+	t.Assert(ApproxEq(nearLock.Len(), 1.0), "near gimbal lock unit length")
+	t.Assert(nearLock.ApproxEqEps(lockPosA, 1e-6), "near gimbal lock quaternion converges to locked rotation")
+
+	// General Euler rotation matches Mat4 YXZ composition
+	let pitch = 0.42
+	let yaw = -1.13
+	let roll = 0.77
+	let q = Quat.FromEuler(pitch, yaw, roll)
+	let m = Mat4.RotateY(yaw) * Mat4.RotateX(pitch) * Mat4.RotateZ(roll)
+	let v = Vec3.New(1.5, -2.25, 0.75)
+	t.Assert(q.RotateVec3(v).ApproxEq(m.TransformPoint3(v)), "FromEuler RotateVec3 == YXZ Mat4 transform")
+	t.Assert(q.ToMat4().ApproxEq(m), "FromEuler ToMat4 == YXZ Mat4 product")
+}
+
+@Test
+fun TestZeroVectorAndNearZeroNormalization(t: ^testing.Test) {
+	// Zero vectors normalize safely to zero
+	t.Assert(Vec2.Zero().Normalize().ApproxEq(Vec2.Zero()), "Vec2 zero normalize")
+	t.Assert(Vec3.Zero().Normalize().ApproxEq(Vec3.Zero()), "Vec3 zero normalize")
+	t.Assert(Vec4.Zero().Normalize().ApproxEq(Vec4.Zero()), "Vec4 zero normalize")
+
+	// Sub-threshold magnitudes collapse to zero
+	t.Assert(Vec2.New(1e-16, -1e-16).Normalize().ApproxEq(Vec2.Zero()), "Vec2 near-zero normalize")
+	t.Assert(Vec3.New(-1e-16, 1e-16, 0.0).Normalize().ApproxEq(Vec3.Zero()), "Vec3 near-zero normalize")
+	t.Assert(Vec4.New(0.0, 1e-16, 0.0, -1e-16).Normalize().ApproxEq(Vec4.Zero()), "Vec4 near-zero normalize")
+
+	// Just above threshold still normalizes to unit length
+	let above2 = Vec2.New(1e-14, 0.0).Normalize()
+	t.Assert(above2.ApproxEq(Vec2.UnitX()), "Vec2 above zero threshold normalizes")
+	let above3 = Vec3.New(0.0, 1e-14, 0.0).Normalize()
+	t.Assert(above3.ApproxEq(Vec3.UnitY()), "Vec3 above zero threshold normalizes")
+	let above4 = Vec4.New(0.0, 0.0, -1e-14, 0.0).Normalize()
+	t.Assert(above4.ApproxEq(-Vec4.UnitZ()), "Vec4 above zero threshold normalizes")
+
+	// Normalize idempotence and zero-vector angles/projections
+	let n = Vec3.New(3.0, -4.0, 12.0).Normalize()
+	t.Assert(n.Normalize().ApproxEq(n), "Vec3 Normalize idempotent")
+	t.Assert(ApproxEq(Vec3.Zero().AngleBetween(Vec3.UnitX()), 0.0), "Vec3 zero AngleBetween")
+	t.Assert(ApproxEq(Vec3.UnitX().AngleBetween(Vec3.Zero()), 0.0), "Vec3 AngleBetween zero rhs")
+	t.Assert(Vec2.New(2.0, 3.0).Project(Vec2.Zero()).ApproxEq(Vec2.Zero()), "Vec2 Project onto zero")
+	t.Assert(Vec3.New(2.0, 3.0, 4.0).Project(Vec3.Zero()).ApproxEq(Vec3.Zero()), "Vec3 Project onto zero")
+	t.Assert(Vec4.New(2.0, 3.0, 4.0, 5.0).Project(Vec4.Zero()).ApproxEq(Vec4.Zero()), "Vec4 Project onto zero")
+
+	// Zero / non-unit quaternion edge cases
+	t.Assert(Quat.New(0.0, 0.0, 0.0, 0.0).Normalize().ApproxEq(Quat.Identity()), "zero Quat Normalize -> Identity")
+	t.Assert(Quat.New(0.0, 0.0, 0.0, 0.0).Inverse().ApproxEq(Quat.Identity()), "zero Quat Inverse -> Identity")
+	t.Assert(Quat.FromAxisAngle(Vec3.Zero(), 1.2).ApproxEq(Quat.Identity()), "FromAxisAngle zero axis -> Identity")
+	let zeroAA = Quat.New(0.0, 0.0, 0.0, 0.0).ToAxisAngle()
+	t.Assert(zeroAA.0.ApproxEq(Vec3.UnitX()) && ApproxEq(zeroAA.1, 0.0), "zero Quat ToAxisAngle safe")
+}
+
+@Test
+fun TestSingularMatricesAndNormalMatrix(t: ^testing.Test) {
+	// Mat3 singular edge cases
+	if let .Some(_) = Mat3.Zero().Inverse() {
+		t.Fail("Mat3.Zero().Inverse() must be None")
+	}
+	let rank1 = Mat3.FromRows(Vec3.New(1.0, 2.0, 3.0), Vec3.New(2.0, 4.0, 6.0), Vec3.New(-1.0, -2.0, -3.0))
+	if let .Some(_) = rank1.Inverse() {
+		t.Fail("rank-1 Mat3 must be singular")
+	}
+	let belowDet3 = Mat3.Scale(Vec3.New(1.0, 1.0, 1e-13))
+	if let .Some(_) = belowDet3.Inverse() {
+		t.Fail("Mat3 with det below SINGULAR_DET_EPS must be singular")
+	}
+	let aboveDet3 = Mat3.Scale(Vec3.New(1.0, 1.0, 1e-10))
+	if let .None = aboveDet3.Inverse() {
+		t.Fail("Mat3 with det above SINGULAR_DET_EPS must invert")
+	}
+
+	// Mat4 singular edge cases including embed of singular Mat3
+	if let .Some(_) = Mat4.FromMat3(rank1).Inverse() {
+		t.Fail("Mat4 embedding rank-1 Mat3 must be singular")
+	}
+	let m4Below = Mat4.Scale(Vec3.New(1.0, 1e-13, 1.0))
+	if let .Some(_) = m4Below.Inverse() {
+		t.Fail("Mat4 with det below SINGULAR_DET_EPS must be singular")
+	}
+
+	// NormalMatrix: None for singular linear part, Transpose(Inverse(M3)) for invertible
+	if let .Some(_) = Mat4.Zero().NormalMatrix() {
+		t.Fail("Mat4.Zero().NormalMatrix() must be None")
+	}
+	let nonUniform = Mat4.FromTRS(Vec3.New(3.0, -4.0, 5.0), Quat.FromAxisAngle(Vec3.New(1.0, 2.0, 3.0), 0.6), Vec3.New(2.0, 5.0, 0.5))
+	let nm = match nonUniform.NormalMatrix() {
+		.Some(n) => n
+		.None => {
+			t.Fail("expected NormalMatrix for invertible Mat4")
+			Mat3.Identity()
+		}
+	}
+	let m3 = nonUniform.ExtractMat3()
+	let inv3 = match m3.Inverse() {
+		.Some(i) => i
+		.None => {
+			t.Fail("expected invertible ExtractMat3")
+			Mat3.Identity()
+		}
+	}
+	t.Assert(nm.ApproxEq(inv3.Transpose()), "NormalMatrix == Transpose(Inverse(ExtractMat3))")
+	t.Assert(nm.MulVec3(Vec3.New(1.0, 1.0, 1.0)).Len() > 0.0, "NormalMatrix transforms normal vector")
+
+	// Mat4.MulVec4 agrees with TransformPoint3 for affine transforms
+	let p = Vec3.New(-1.5, 2.5, 0.75)
+	let p4 = nonUniform.MulVec4(Vec4.New(p.x, p.y, p.z, 1.0))
+	t.Assert(p4.PerspectiveDivide().ApproxEq(nonUniform.TransformPoint3(p)), "MulVec4 + PerspectiveDivide == TransformPoint3")
+}
+
+@Bench
+fun BenchVec3AngleBetween(b: ^testing.Bench) {
+	let a = Vec3.New(3.0, -4.0, 12.0)
+	let c = Vec3.New(-2.0, 5.0, 1.0)
+	b.Iter(() => { b.Keep(a.AngleBetween(c)) })
+}
+
+@Bench
+fun BenchMat4MulInverse(b: ^testing.Bench) {
+	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
+	let n = Mat4.RotateZ(0.4)
+	b.Iter(() => {
+		let prod = m * n
+		b.Keep(prod.Inverse())
+	})
+}
+
+@Bench
+fun BenchQuatFromEuler(b: ^testing.Bench) {
+	b.Iter(() => { b.Keep(Quat.FromEuler(0.42, -1.13, 0.77)) })
 }
