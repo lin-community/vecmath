@@ -544,11 +544,11 @@ fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
 
 	// Projection works on extreme magnitudes without overflow/underflow
 	let p2 = Vec2.New(1e-200, 1e-200).Project(Vec2.New(1e200, 0.0))
-	t.Assert(p2.ApproxEq(Vec2.New(1e-200, 0.0)), "Vec2 Project tiny onto large")
+	t.Assert(RelApprox(p2.x, 1e-200) && RelApprox(p2.y, 0.0), "Vec2 Project tiny onto large")
 	let p3 = Vec3.New(1e200, 1e200, 0.0).Project(Vec3.New(1e-200, 0.0, 0.0))
-	t.Assert(p3.ApproxEq(Vec3.New(1e200, 0.0, 0.0)), "Vec3 Project large onto tiny")
+	t.Assert(RelApprox(p3.x, 1e200) && RelApprox(p3.y, 0.0) && RelApprox(p3.z, 0.0), "Vec3 Project large onto tiny")
 	let p4 = Vec4.New(0.0, 1e-200, 0.0, 0.0).Project(Vec4.New(0.0, 1e200, 0.0, 0.0))
-	t.Assert(p4.ApproxEq(Vec4.New(0.0, 1e-200, 0.0, 0.0)), "Vec4 Project tiny onto large")
+	t.Assert(RelApprox(p4.x, 0.0) && RelApprox(p4.y, 1e-200) && RelApprox(p4.z, 0.0) && RelApprox(p4.w, 0.0), "Vec4 Project tiny onto large")
 
 	// Quaternion norm, normalize, inverse, and Slerp on extreme magnitudes
 	t.Assert(RelApprox(Quat.New(1e200, 0.0, 0.0, 0.0).Len(), 1e200), "Quat large Len")
