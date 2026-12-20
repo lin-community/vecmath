@@ -3,6 +3,14 @@
 import core.math
 import std.testing
 
+fun RelApprox(actual: F64, expected: F64) -> Bool {
+	math.Abs(actual - expected) <= 1e-12 * math.Abs(expected)
+}
+
+fun IsFiniteF64(x: F64) -> Bool {
+	x == x && x >= -1.7976931348623157e308 && x <= 1.7976931348623157e308
+}
+
 @Test
 fun TestScalarsAndTrigonometry(t: ^testing.Test) {
 	t.Assert(ApproxEq(DegToRad(180.0), PI), "180 deg == PI rad")
@@ -447,18 +455,21 @@ fun TestZeroVectorAndNearZeroNormalization(t: ^testing.Test) {
 	t.Assert(Vec3.Zero().Normalize().ApproxEq(Vec3.Zero()), "Vec3 zero normalize")
 	t.Assert(Vec4.Zero().Normalize().ApproxEq(Vec4.Zero()), "Vec4 zero normalize")
 
-	// Sub-threshold magnitudes collapse to zero
-	t.Assert(Vec2.New(1e-16, -1e-16).Normalize().ApproxEq(Vec2.Zero()), "Vec2 near-zero normalize")
-	t.Assert(Vec3.New(-1e-16, 1e-16, 0.0).Normalize().ApproxEq(Vec3.Zero()), "Vec3 near-zero normalize")
-	t.Assert(Vec4.New(0.0, 1e-16, 0.0, -1e-16).Normalize().ApproxEq(Vec4.Zero()), "Vec4 near-zero normalize")
+	// Tiny nonzero magnitudes still normalize to unit-length directions
+	let diag = 0.7071067811865476
+	let tiny2 = Vec2.New(1e-16, -1e-16).Normalize()
+	t.Assert(tiny2.ApproxEq(Vec2.New(diag, -diag)), "Vec2 tiny nonzero normalize")
+	let tiny3 = Vec3.New(-1e-16, 1e-16, 0.0).Normalize()
+	t.Assert(tiny3.ApproxEq(Vec3.New(-diag, diag, 0.0)), "Vec3 tiny nonzero normalize")
+	let tiny4 = Vec4.New(0.0, 1e-16, 0.0, -1e-16).Normalize()
+	t.Assert(tiny4.ApproxEq(Vec4.New(0.0, diag, 0.0, -diag)), "Vec4 tiny nonzero normalize")
 
-	// Just above threshold still normalizes to unit length
 	let above2 = Vec2.New(1e-14, 0.0).Normalize()
-	t.Assert(above2.ApproxEq(Vec2.UnitX()), "Vec2 above zero threshold normalizes")
+	t.Assert(above2.ApproxEq(Vec2.UnitX()), "Vec2 1e-14 normalizes")
 	let above3 = Vec3.New(0.0, 1e-14, 0.0).Normalize()
-	t.Assert(above3.ApproxEq(Vec3.UnitY()), "Vec3 above zero threshold normalizes")
+	t.Assert(above3.ApproxEq(Vec3.UnitY()), "Vec3 1e-14 normalizes")
 	let above4 = Vec4.New(0.0, 0.0, -1e-14, 0.0).Normalize()
-	t.Assert(above4.ApproxEq(-Vec4.UnitZ()), "Vec4 above zero threshold normalizes")
+	t.Assert(above4.ApproxEq(-Vec4.UnitZ()), "Vec4 1e-14 normalizes")
 
 	// Normalize idempotence and zero-vector angles/projections
 	let n = Vec3.New(3.0, -4.0, 12.0).Normalize()
@@ -475,6 +486,92 @@ fun TestZeroVectorAndNearZeroNormalization(t: ^testing.Test) {
 	t.Assert(Quat.FromAxisAngle(Vec3.Zero(), 1.2).ApproxEq(Quat.Identity()), "FromAxisAngle zero axis -> Identity")
 	let zeroAA = Quat.New(0.0, 0.0, 0.0, 0.0).ToAxisAngle()
 	t.Assert(zeroAA.0.ApproxEq(Vec3.UnitX()) && ApproxEq(zeroAA.1, 0.0), "zero Quat ToAxisAngle safe")
+}
+
+@Test
+fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
+	let diag = 0.7071067811865476
+
+	// Large magnitudes: lengths must not overflow via naive sum of squares
+	t.Assert(RelApprox(Vec2.New(1e200, 0.0).Len(), 1e200), "Vec2 large Len")
+	t.Assert(RelApprox(Vec2.New(1e200, 1e200).Len(), 1e200 * math.Sqrt(2.0)), "Vec2 large diagonal Len")
+	t.Assert(RelApprox(Vec3.New(1e200, 1e200, 1e200).Len(), 1e200 * math.Sqrt(3.0)), "Vec3 large Len")
+	t.Assert(RelApprox(Vec4.New(1e200, -1e200, 1e200, -1e200).Len(), 2.0 * 1e200), "Vec4 large Len")
+
+	// Small magnitudes: lengths must not underflow
+	t.Assert(RelApprox(Vec2.New(1e-200, 0.0).Len(), 1e-200), "Vec2 tiny Len")
+	t.Assert(RelApprox(Vec3.New(1e-200, -1e-200, 0.0).Len(), 1e-200 * math.Sqrt(2.0)), "Vec3 tiny Len")
+	t.Assert(RelApprox(Vec4.New(1e-200, 0.0, 0.0, 0.0).Len(), 1e-200), "Vec4 tiny Len")
+
+	// Mixed magnitudes: length dominated by largest component, no Inf/NaN
+	t.Assert(RelApprox(Vec3.New(1e200, 1e-200, -1e-200).Len(), 1e200), "Vec3 mixed Len")
+	t.Assert(RelApprox(Vec4.New(1e-200, 1e200, 0.0, -1e-200).Len(), 1e200), "Vec4 mixed Len")
+
+	// Distance uses the same scale-safe length path
+	t.Assert(RelApprox(Vec2.New(1e200, 0.0).Distance(Vec2.Zero()), 1e200), "Vec2 large Distance")
+	t.Assert(RelApprox(Vec3.New(1e-200, 0.0, 0.0).Distance(Vec3.Zero()), 1e-200), "Vec3 tiny Distance")
+	t.Assert(RelApprox(Vec4.New(1e200, 0.0, 0.0, 0.0).Distance(Vec4.New(2e200, 0.0, 0.0, 0.0)), 1e200), "Vec4 large Distance")
+
+	// Normalize large, tiny, and mixed-magnitude vectors to finite unit directions
+	let n2Large = Vec2.New(1e200, 1e200).Normalize()
+	t.Assert(n2Large.ApproxEq(Vec2.New(diag, diag)), "Vec2 large Normalize")
+	t.Assert(IsFiniteF64(n2Large.x) && IsFiniteF64(n2Large.y), "Vec2 large Normalize finite")
+	let n2Small = Vec2.New(1e-200, -1e-200).Normalize()
+	t.Assert(n2Small.ApproxEq(Vec2.New(diag, -diag)), "Vec2 tiny Normalize")
+
+	let n3Large = Vec3.New(1e200, 0.0, 0.0).Normalize()
+	t.Assert(n3Large.ApproxEq(Vec3.UnitX()), "Vec3 large Normalize")
+	let n3Small = Vec3.New(1e-200, -1e-200, 0.0).Normalize()
+	t.Assert(n3Small.ApproxEq(Vec3.New(diag, -diag, 0.0)), "Vec3 tiny Normalize")
+	let n3Mixed = Vec3.New(1e200, 1e-200, -1e200).Normalize()
+	t.Assert(n3Mixed.ApproxEq(Vec3.New(diag, 0.0, -diag)), "Vec3 mixed Normalize")
+	t.Assert(IsFiniteF64(n3Mixed.x) && IsFiniteF64(n3Mixed.y) && IsFiniteF64(n3Mixed.z), "Vec3 mixed Normalize finite")
+
+	let n4Large = Vec4.New(1e200, -1e200, 1e200, -1e200).Normalize()
+	t.Assert(n4Large.ApproxEq(Vec4.New(0.5, -0.5, 0.5, -0.5)), "Vec4 large Normalize")
+	let n4Small = Vec4.New(1e-200, 0.0, 0.0, 0.0).Normalize()
+	t.Assert(n4Small.ApproxEq(Vec4.UnitX()), "Vec4 tiny Normalize")
+
+	let nearMax = Vec3.New(1e308, 1e308, 0.0).Normalize()
+	t.Assert(IsFiniteF64(nearMax.x) && IsFiniteF64(nearMax.y) && IsFiniteF64(nearMax.z), "Vec3 near-max Normalize finite")
+	t.Assert(ApproxEq(nearMax.Len(), 1.0), "Vec3 near-max Normalize unit length")
+	t.Assert(ApproxEq(Vec3.New(1e308, 1e308, 0.0).Len() / 1e308, math.Sqrt(2.0)), "Vec3 near-max Len finite ratio")
+
+	// AngleBetween works on extreme magnitudes without overflow/underflow
+	t.Assert(ApproxEq(Vec3.New(1e200, 0.0, 0.0).AngleBetween(Vec3.New(0.0, 1e-200, 0.0)), HALF_PI), "Vec3 AngleBetween large/tiny")
+	t.Assert(ApproxEq(Vec2.New(1e-200, 0.0).AngleBetween(Vec2.New(-1e200, 0.0)), PI), "Vec2 AngleBetween tiny/large opposite")
+	t.Assert(ApproxEq(Vec4.New(1e200, 0.0, 0.0, 0.0).AngleBetween(Vec4.New(1e-200, 0.0, 0.0, 0.0)), 0.0), "Vec4 AngleBetween parallel extreme")
+
+	// Projection works on extreme magnitudes without overflow/underflow
+	let p2 = Vec2.New(1e-200, 1e-200).Project(Vec2.New(1e200, 0.0))
+	t.Assert(p2.ApproxEq(Vec2.New(1e-200, 0.0)), "Vec2 Project tiny onto large")
+	let p3 = Vec3.New(1e200, 1e200, 0.0).Project(Vec3.New(1e-200, 0.0, 0.0))
+	t.Assert(p3.ApproxEq(Vec3.New(1e200, 0.0, 0.0)), "Vec3 Project large onto tiny")
+	let p4 = Vec4.New(0.0, 1e-200, 0.0, 0.0).Project(Vec4.New(0.0, 1e200, 0.0, 0.0))
+	t.Assert(p4.ApproxEq(Vec4.New(0.0, 1e-200, 0.0, 0.0)), "Vec4 Project tiny onto large")
+
+	// Quaternion norm, normalize, inverse, and Slerp on extreme magnitudes
+	t.Assert(RelApprox(Quat.New(1e200, 0.0, 0.0, 0.0).Len(), 1e200), "Quat large Len")
+	t.Assert(RelApprox(Quat.New(1e-200, 0.0, 0.0, 0.0).Len(), 1e-200), "Quat tiny Len")
+	let qnLarge = Quat.New(1e200, 1e200, 0.0, 0.0).Normalize()
+	t.Assert(qnLarge.ApproxEq(Quat.New(diag, diag, 0.0, 0.0)), "Quat large Normalize")
+	let qnSmall = Quat.New(1e-200, 1e-200, 0.0, 0.0).Normalize()
+	t.Assert(qnSmall.ApproxEq(Quat.New(diag, diag, 0.0, 0.0)), "Quat tiny Normalize")
+	t.Assert(IsFiniteF64(qnLarge.x) && IsFiniteF64(qnLarge.y), "Quat large Normalize finite")
+
+	let qBig = Quat.New(1e200, -2e200, 0.5e200, 3e200)
+	t.Assert((qBig * qBig.Inverse()).ApproxEq(Quat.Identity()), "large Quat * Inverse == Identity")
+	let qSmall = Quat.New(1e-200, -2e-200, 0.5e-200, 3e-200)
+	t.Assert((qSmall * qSmall.Inverse()).ApproxEq(Quat.Identity()), "tiny Quat * Inverse == Identity")
+	let qMidExtreme = Quat.Slerp(Quat.New(0.0, 0.0, 0.0, 1e200), Quat.New(1e-200, 0.0, 0.0, 0.0), 0.5)
+	t.Assert(qMidExtreme.ApproxEq(Quat.New(diag, 0.0, 0.0, diag)), "Quat Slerp extreme scales")
+
+	// Axis normalization paths (Quat.FromAxisAngle, Mat3/Mat4.RotateAxis, Mat4.LookAt)
+	t.Assert(Quat.FromAxisAngle(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).SameRotation(Quat.FromAxisAngle(Vec3.UnitX(), HALF_PI)), "FromAxisAngle tiny axis")
+	t.Assert(Mat3.RotateAxis(Vec3.New(1e200, 0.0, 0.0), HALF_PI).ApproxEq(Mat3.RotateX(HALF_PI)), "Mat3.RotateAxis large axis")
+	t.Assert(Mat4.RotateAxis(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).ApproxEq(Mat4.RotateX(HALF_PI)), "Mat4.RotateAxis tiny axis")
+	let viewTiny = Mat4.LookAt(Vec3.New(1e-200, 0.0, 0.0), Vec3.Zero(), Vec3.UnitY())
+	t.Assert(viewTiny.TransformPoint3(Vec3.New(1e-200, 0.0, 0.0)).ApproxEq(Vec3.Zero()), "LookAt tiny eye separation maps eye to origin")
 }
 
 @Test
