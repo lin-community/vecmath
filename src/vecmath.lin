@@ -1982,13 +1982,13 @@ def Aabb2 {
 		let c = self.Center()
 		Aabb2{
 			min: Vec2{
-			x: if lo.x <= hi.x { lo.x } else { c.x }
-			y: if lo.y <= hi.y { lo.y } else { c.y }
-		}
+				x: if lo.x <= hi.x { lo.x } else { c.x }
+				y: if lo.y <= hi.y { lo.y } else { c.y }
+			}
 			max: Vec2{
-			x: if lo.x <= hi.x { hi.x } else { c.x }
-			y: if lo.y <= hi.y { hi.y } else { c.y }
-		}
+				x: if lo.x <= hi.x { hi.x } else { c.x }
+				y: if lo.y <= hi.y { hi.y } else { c.y }
+			}
 		}
 	}
 
@@ -2112,15 +2112,15 @@ def Aabb3 {
 		let c = self.Center()
 		Aabb3{
 			min: Vec3{
-			x: if lo.x <= hi.x { lo.x } else { c.x }
-			y: if lo.y <= hi.y { lo.y } else { c.y }
-			z: if lo.z <= hi.z { lo.z } else { c.z }
-		}
+				x: if lo.x <= hi.x { lo.x } else { c.x }
+				y: if lo.y <= hi.y { lo.y } else { c.y }
+				z: if lo.z <= hi.z { lo.z } else { c.z }
+			}
 			max: Vec3{
-			x: if lo.x <= hi.x { hi.x } else { c.x }
-			y: if lo.y <= hi.y { hi.y } else { c.y }
-			z: if lo.z <= hi.z { hi.z } else { c.z }
-		}
+				x: if lo.x <= hi.x { hi.x } else { c.x }
+				y: if lo.y <= hi.y { hi.y } else { c.y }
+				z: if lo.z <= hi.z { hi.z } else { c.z }
+			}
 		}
 	}
 
