@@ -15,10 +15,13 @@ pub const PI: F64 = 3.14159265358979323846
 pub const TAU: F64 = 6.28318530717958647692
 pub const HALF_PI: F64 = 1.57079632679489661923
 pub const EPSILON: F64 = 1e-9
+pub const DEG_TO_RAD: F64 = 0.017453292519943295769236907684886
+pub const RAD_TO_DEG: F64 = 57.295779513082320876798154814105
 const ZERO_LEN_EPS: F64 = 1e-15
 const ZERO_LEN_SQ_EPS: F64 = 1e-30
 const SINGULAR_DET_EPS: F64 = 1e-12
 const SLERP_LINEAR_DOT: F64 = 0.9995
+const TWO: F64 = 2.0
 
 /// Archimedes' constant ($\pi$).
 
@@ -28,14 +31,18 @@ const SLERP_LINEAR_DOT: F64 = 0.9995
 
 /// Default absolute tolerance used by `ApproxEq` comparisons (`1e-9`).
 
+/// Degrees-to-radians conversion factor ($\pi / 180$).
+
+/// Radians-to-degrees conversion factor ($180 / \pi$).
+
 /// Converts an angle from degrees to radians.
 pub fun DegToRad(deg: F64) -> F64 {
-	deg * (PI / 180.0)
+	deg * DEG_TO_RAD
 }
 
 /// Converts an angle from radians to degrees.
 pub fun RadToDeg(rad: F64) -> F64 {
-	rad * (180.0 / PI)
+	rad * RAD_TO_DEG
 }
 
 /// Clamps `x` to the inclusive interval `[lo, hi]`.
@@ -84,11 +91,11 @@ pub struct Vec2 {
 }
 
 def Vec2 {
+	/// 2D double-precision vector (`x, y`).
+
 	// ============================================================================
 	// Vec2
 	// ============================================================================
-
-	/// 2D double-precision vector (`x, y`).
 
 	/// Constructs a `Vec2` from `(x, y)`.
 	pub fun New(x: F64, y: F64) -> Vec2 {
@@ -210,10 +217,20 @@ def Vec2 {
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec2) -> F64 {
-		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
-		let u = self.Normalize()
-		let v = other.Normalize()
-		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+		let la2 = self.LenSq()
+		let lb2 = other.LenSq()
+		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
+		let invA = 1.0 / math.Sqrt(la2)
+		let invB = 1.0 / math.Sqrt(lb2)
+		let ux = self.x * invA
+		let uy = self.y * invA
+		let vx = other.x * invB
+		let vy = other.y * invB
+		let dx = ux - vx
+		let dy = uy - vy
+		let sx = ux + vx
+		let sy = uy + vy
+		TWO * math.Atan2(math.Sqrt(dx * dx + dy * dy), math.Sqrt(sx * sx + sy * sy))
 	}
 
 	/// Rotates `self` counter-clockwise by `rad` radians.
@@ -292,11 +309,11 @@ pub struct Vec3 {
 }
 
 def Vec3 {
+	/// 3D double-precision vector (`x, y, z`).
+
 	// ============================================================================
 	// Vec3
 	// ============================================================================
-
-	/// 3D double-precision vector (`x, y, z`).
 
 	/// Constructs a `Vec3` from `(x, y, z)`.
 	pub fun New(x: F64, y: F64, z: F64) -> Vec3 {
@@ -420,10 +437,24 @@ def Vec3 {
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec3) -> F64 {
-		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
-		let u = self.Normalize()
-		let v = other.Normalize()
-		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+		let la2 = self.LenSq()
+		let lb2 = other.LenSq()
+		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
+		let invA = 1.0 / math.Sqrt(la2)
+		let invB = 1.0 / math.Sqrt(lb2)
+		let ux = self.x * invA
+		let uy = self.y * invA
+		let uz = self.z * invA
+		let vx = other.x * invB
+		let vy = other.y * invB
+		let vz = other.z * invB
+		let dx = ux - vx
+		let dy = uy - vy
+		let dz = uz - vz
+		let sx = ux + vx
+		let sy = uy + vy
+		let sz = uz + vz
+		TWO * math.Atan2(math.Sqrt(dx * dx + dy * dy + dz * dz), math.Sqrt(sx * sx + sy * sy + sz * sz))
 	}
 
 	/// Returns component-wise absolute values.
@@ -518,11 +549,11 @@ pub struct Vec4 {
 }
 
 def Vec4 {
+	/// 4D double-precision homogeneous vector (`x, y, z, w`).
+
 	// ============================================================================
 	// Vec4
 	// ============================================================================
-
-	/// 4D double-precision homogeneous vector (`x, y, z, w`).
 
 	/// Constructs a `Vec4` from `(x, y, z, w)`.
 	pub fun New(x: F64, y: F64, z: F64, w: F64) -> Vec4 {
@@ -699,10 +730,28 @@ def Vec4 {
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec4) -> F64 {
-		if self.Len() <= ZERO_LEN_EPS || other.Len() <= ZERO_LEN_EPS { return 0.0 }
-		let u = self.Normalize()
-		let v = other.Normalize()
-		2.0 * math.Atan2(u.Sub(v).Len(), u.Add(v).Len())
+		let la2 = self.LenSq()
+		let lb2 = other.LenSq()
+		if la2 <= ZERO_LEN_SQ_EPS || lb2 <= ZERO_LEN_SQ_EPS { return 0.0 }
+		let invA = 1.0 / math.Sqrt(la2)
+		let invB = 1.0 / math.Sqrt(lb2)
+		let ux = self.x * invA
+		let uy = self.y * invA
+		let uz = self.z * invA
+		let uw = self.w * invA
+		let vx = other.x * invB
+		let vy = other.y * invB
+		let vz = other.z * invB
+		let vw = other.w * invB
+		let dx = ux - vx
+		let dy = uy - vy
+		let dz = uz - vz
+		let dw = uw - vw
+		let sx = ux + vx
+		let sy = uy + vy
+		let sz = uz + vz
+		let sw = uw + vw
+		TWO * math.Atan2(math.Sqrt(dx * dx + dy * dy + dz * dz + dw * dw), math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw))
 	}
 
 	/// Returns component-wise absolute values.
@@ -821,16 +870,16 @@ pub struct Mat3 {
 }
 
 def Mat3 {
-	// ============================================================================
-	// Mat3 (Column-major 3x3 matrix: m[col * 3 + row])
-	// ============================================================================
-
 	/// Column-major 3x3 matrix (`Array[F64, 9]`) following OpenGL/GLSL/WebGPU/Godot layout.
 	///
 	/// Element `(row, col)` (`0..2`) resides at `m[col * 3 + row]`:
 	/// - Column 0: `m[0..3]`
 	/// - Column 1: `m[3..6]`
 	/// - Column 2: `m[6..9]` (2D homogeneous translation `(tx, ty, 1)`)
+
+	// ============================================================================
+	// Mat3 (Column-major 3x3 matrix: m[col * 3 + row])
+	// ============================================================================
 
 	/// Constructs a `Mat3` directly from a column-major 9-element array.
 	pub fun FromArray(m: Array[F64, 9]) -> Mat3 {
@@ -1090,10 +1139,6 @@ pub struct Mat4 {
 }
 
 def Mat4 {
-	// ============================================================================
-	// Mat4 (Column-major 4x4 matrix: m[col * 4 + row])
-	// ============================================================================
-
 	/// Column-major 4x4 transformation matrix (`Array[F64, 16]`) following OpenGL/GLSL/WebGPU/Godot layout.
 	///
 	/// Element `(row, col)` (`0..3`) resides at `m[col * 4 + row]`:
@@ -1101,6 +1146,10 @@ def Mat4 {
 	/// - Column 1 (Y basis): `m[4..8]`
 	/// - Column 2 (Z basis): `m[8..12]`
 	/// - Column 3 (Translation / homogeneous W): `m[12..16]`
+
+	// ============================================================================
+	// Mat4 (Column-major 4x4 matrix: m[col * 4 + row])
+	// ============================================================================
 
 	/// Constructs a `Mat4` directly from a column-major 16-element array.
 	pub fun FromArray(m: Array[F64, 16]) -> Mat4 {
@@ -1499,11 +1548,11 @@ pub struct Quat {
 }
 
 def Quat {
+	/// Double-precision Hamilton quaternion (`x, y, z` imaginary vector part, `w` real scalar part).
+
 	// ============================================================================
 	// Quat (Hamilton quaternion: x*i + y*j + z*k + w)
 	// ============================================================================
-
-	/// Double-precision Hamilton quaternion (`x, y, z` imaginary vector part, `w` real scalar part).
 
 	/// Constructs a `Quat` from `(x, y, z, w)`.
 	pub fun New(x: F64, y: F64, z: F64, w: F64) -> Quat {
@@ -1770,11 +1819,11 @@ pub struct Aabb2 {
 }
 
 def Aabb2 {
+	/// 2D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+
 	// ============================================================================
 	// Aabb2 & Aabb3
 	// ============================================================================
-
-	/// 2D axis-aligned bounding box defined by inclusive `min` and `max` corners.
 
 	/// Creates a valid `Aabb2` from two corners (normalizing `min` and `max` component-wise).
 	pub fun New(p1: Vec2, p2: Vec2) -> Aabb2 {
