@@ -163,6 +163,17 @@ fun TestMat3TransformsAndInverse(t: ^testing.Test) {
 	if let .Some(_) = singular3.Inverse() {
 		t.Fail("expected .None for singular Mat3")
 	}
+
+	// Small uniform scale (det = 1e-15) must still be invertible
+	let tiny3 = Mat3.Scale(Vec3.Splat(1e-5))
+	let invTiny3 = match tiny3.Inverse() {
+		.Some(m) => m
+		.None => {
+			t.Fail("1e-5 uniform scale Mat3 must remain invertible")
+			Mat3.Identity()
+		}
+	}
+	t.Assert((tiny3 * invTiny3).ApproxEq(Mat3.Identity()), "1e-5 scaled Mat3 * Inverse == Identity")
 }
 
 @Test
@@ -214,6 +225,17 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	if let .None = smallScale.Inverse() {
 		t.Fail("0.01 uniform scale Mat4 must remain invertible")
 	}
+
+	// Matrix scaled down by 1e-5 (det = 1e-20) must still be invertible
+	let tinyGeneral = Mat4.FromRows(Vec4.New(2e-5, -1e-5, 0.0, 3e-5), Vec4.New(1e-5, 3e-5, -2e-5, 1e-5), Vec4.New(0.0, 2e-5, 4e-5, -1e-5), Vec4.New(1e-5, -1e-5, 1e-5, 5e-5))
+	let invTinyGeneral = match tinyGeneral.Inverse() {
+		.Some(m) => m
+		.None => {
+			t.Fail("1e-5 scaled general Mat4 must remain invertible")
+			Mat4.Identity()
+		}
+	}
+	t.Assert((tinyGeneral * invTinyGeneral).ApproxEq(Mat4.Identity()), "1e-5 scaled general Mat4 * Inverse == Identity")
 
 	// Singular matrices MUST return .None
 	if let .Some(_) = Mat4.Zero().Inverse() {

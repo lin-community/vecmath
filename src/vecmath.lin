@@ -19,6 +19,7 @@ pub const DEG_TO_RAD: F64 = 0.017453292519943295769236907684886
 pub const RAD_TO_DEG: F64 = 57.295779513082320876798154814105
 const ZERO_LEN_EPS: F64 = 1e-15
 const ZERO_LEN_SQ_EPS: F64 = 1e-30
+// Relative threshold applied to the max-entry-normalized determinant.
 const SINGULAR_DET_EPS: F64 = 1e-12
 const SLERP_LINEAR_DOT: F64 = 0.9995
 const TWO: F64 = 2.0
@@ -1119,6 +1120,9 @@ def Mat3 {
 	}
 
 	/// Computes the inverse of `self`, returning `.None` if `self` is singular.
+	///
+	/// Singularity is tested relative to the largest entry magnitude, so the
+	/// result is invariant under uniform scaling of the matrix.
 
 	pub fun Inverse(self) -> ?Mat3 {
 		let m00 = self.m[0]
@@ -1131,21 +1135,42 @@ def Mat3 {
 		let m12 = self.m[7]
 		let m22 = self.m[8]
 
-		let c00 = m11 * m22 - m21 * m12
-		let c10 = m21 * m02 - m01 * m22
-		let c20 = m01 * m12 - m11 * m02
-		let det = m00 * c00 + m10 * c10 + m20 * c20
+		var scale: F64 = 0.0
+		var i: I64 = 0
+		for i < 9 {
+			let a = math.Abs(self.m[i])
+			if a > scale {
+				scale = a
+			}
+			i += 1
+		}
+		if scale == 0.0 { return .None }
+
+		let n00 = m00 / scale
+		let n10 = m10 / scale
+		let n20 = m20 / scale
+		let n01 = m01 / scale
+		let n11 = m11 / scale
+		let n21 = m21 / scale
+		let n02 = m02 / scale
+		let n12 = m12 / scale
+		let n22 = m22 / scale
+
+		let c00 = n11 * n22 - n21 * n12
+		let c10 = n21 * n02 - n01 * n22
+		let c20 = n01 * n12 - n11 * n02
+		let det = n00 * c00 + n10 * c10 + n20 * c20
 		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
-		let invDet = 1.0 / det
-		let c01 = m20 * m12 - m10 * m22
-		let c11 = m00 * m22 - m20 * m02
-		let c21 = m10 * m02 - m00 * m12
-		let c02 = m10 * m21 - m20 * m11
-		let c12 = m20 * m01 - m00 * m21
-		let c22 = m00 * m11 - m10 * m01
+		let outScale = 1.0 / det / scale
+		let c01 = n20 * n12 - n10 * n22
+		let c11 = n00 * n22 - n20 * n02
+		let c21 = n10 * n02 - n00 * n12
+		let c02 = n10 * n21 - n20 * n11
+		let c12 = n20 * n01 - n00 * n21
+		let c22 = n00 * n11 - n10 * n01
 
 		.Some(Mat3{
-			m: [c00 * invDet, c01 * invDet, c02 * invDet, c10 * invDet, c11 * invDet, c12 * invDet, c20 * invDet, c21 * invDet, c22 * invDet]
+			m: [c00 * outScale, c01 * outScale, c02 * outScale, c10 * outScale, c11 * outScale, c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale]
 		})
 	}
 
@@ -1511,7 +1536,10 @@ def Mat4 {
 		s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
 	}
 
-	/// Computes the inverse of `self`, returning `.None` if `self` is singular (`|det| <= 1e-12`).
+	/// Computes the inverse of `self`, returning `.None` if `self` is singular.
+	///
+	/// Singularity is tested relative to the largest entry magnitude, so the
+	/// result is invariant under uniform scaling of the matrix.
 
 	pub fun Inverse(self) -> ?Mat4 {
 		let a00 = self.m[0]
@@ -1531,26 +1559,54 @@ def Mat4 {
 		let a23 = self.m[14]
 		let a33 = self.m[15]
 
-		let s0 = a00 * a11 - a10 * a01
-		let s1 = a00 * a12 - a10 * a02
-		let s2 = a00 * a13 - a10 * a03
-		let s3 = a01 * a12 - a11 * a02
-		let s4 = a01 * a13 - a11 * a03
-		let s5 = a02 * a13 - a12 * a03
+		var scale: F64 = 0.0
+		var i: I64 = 0
+		for i < 16 {
+			let a = math.Abs(self.m[i])
+			if a > scale {
+				scale = a
+			}
+			i += 1
+		}
+		if scale == 0.0 { return .None }
 
-		let c5 = a22 * a33 - a32 * a23
-		let c4 = a21 * a33 - a31 * a23
-		let c3 = a21 * a32 - a31 * a22
-		let c2 = a20 * a33 - a30 * a23
-		let c1 = a20 * a32 - a30 * a22
-		let c0 = a20 * a31 - a30 * a21
+		let n00 = a00 / scale
+		let n10 = a10 / scale
+		let n20 = a20 / scale
+		let n30 = a30 / scale
+		let n01 = a01 / scale
+		let n11 = a11 / scale
+		let n21 = a21 / scale
+		let n31 = a31 / scale
+		let n02 = a02 / scale
+		let n12 = a12 / scale
+		let n22 = a22 / scale
+		let n32 = a32 / scale
+		let n03 = a03 / scale
+		let n13 = a13 / scale
+		let n23 = a23 / scale
+		let n33 = a33 / scale
+
+		let s0 = n00 * n11 - n10 * n01
+		let s1 = n00 * n12 - n10 * n02
+		let s2 = n00 * n13 - n10 * n03
+		let s3 = n01 * n12 - n11 * n02
+		let s4 = n01 * n13 - n11 * n03
+		let s5 = n02 * n13 - n12 * n03
+
+		let c5 = n22 * n33 - n32 * n23
+		let c4 = n21 * n33 - n31 * n23
+		let c3 = n21 * n32 - n31 * n22
+		let c2 = n20 * n33 - n30 * n23
+		let c1 = n20 * n32 - n30 * n22
+		let c0 = n20 * n31 - n30 * n21
 
 		let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
 		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
-		let invDet = 1.0 / det
+		let outScale = 1.0 / det / scale
 
 		.Some(Mat4{
-			m: [(a11 * c5 - a12 * c4 + a13 * c3) * invDet, (-a10 * c5 + a12 * c2 - a13 * c1) * invDet, (a10 * c4 - a11 * c2 + a13 * c0) * invDet, (-a10 * c3 + a11 * c1 - a12 * c0) * invDet, (-a01 * c5 + a02 * c4 - a03 * c3) * invDet, (a00 * c5 - a02 * c2 + a03 * c1) * invDet, (-a00 * c4 + a01 * c2 - a03 * c0) * invDet, (a00 * c3 - a01 * c1 + a02 * c0) * invDet, (a31 * s5 - a32 * s4 + a33 * s3) * invDet, (-a30 * s5 + a32 * s2 - a33 * s1) * invDet, (a30 * s4 - a31 * s2 + a33 * s0) * invDet, (-a30 * s3 + a31 * s1 - a32 * s0) * invDet, (-a21 * s5 + a22 * s4 - a23 * s3) * invDet, (a20 * s5 - a22 * s2 + a23 * s1) * invDet, (-a20 * s4 + a21 * s2 - a23 * s0) * invDet, (a20 * s3 - a21 * s1 + a22 * s0) * invDet]
+			m: [(n11 * c5 - n12 * c4 + n13 * c3) * outScale, (-n10 * c5 + n12 * c2 - n13 * c1) * outScale, (n10 * c4 - n11 * c2 + n13 * c0) * outScale, (-n10 * c3 + n11 * c1 - n12 * c0) * outScale, (-n01 * c5 + n02 * c4 - n03 * c3) * outScale, (n00 * c5 - n02 * c2 + n03 * c1) * outScale, (-n00 * c4 + n01 * c2 - n03 * c0) * outScale, (n00 * c3 - n01 * c1 + n02 * c0) * outScale, (n31 * s5 - n32 * s4 + n33 * s3) * outScale, (-n30 * s5 + n32 * s2 - n33 * s1) * outScale, (n30 * s4 - n31 * s2 + n33 * s0) * outScale, (-n30 * s3 + n31 * s1 - n32 * s0) * outScale, (-n21 * s5 + n22 * s4 - n23 * s3) * outScale, (n20 * s5 - n22 * s2 + n23 * s1) * outScale, (-n20 * s4 + n21 * s2 - n23 * s0) * outScale, (n20 * s3 - n21 * s1 + n22 * s0) * outScale]
 		})
 	}
 
