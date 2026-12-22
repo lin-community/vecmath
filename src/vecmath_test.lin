@@ -653,6 +653,43 @@ fun TestSingularMatricesAndNormalMatrix(t: ^testing.Test) {
 	t.Assert(p4.PerspectiveDivide().ApproxEq(nonUniform.TransformPoint3(p)), "MulVec4 + PerspectiveDivide == TransformPoint3")
 }
 
+@Test
+fun TestFastPathBoundariesAndMatrixElementwise(t: ^testing.Test) {
+	// Scale-safe fast path boundaries for length and normalization
+	let diag = 0.7071067811865476
+	t.Assert(RelApprox(Vec3.New(1e150, 1e150, 0.0).Len(), 1e150 * math.Sqrt(2.0)), "Vec3 Len at SAFE_MAX")
+	t.Assert(RelApprox(Vec4.New(1e-150, 0.0, 0.0, 0.0).Len(), 1e-150), "Vec4 Len at SAFE_MIN")
+	t.Assert(Vec3.New(1e150, 1e150, 0.0).Normalize().ApproxEq(Vec3.New(diag, diag, 0.0)), "Vec3 Normalize at SAFE_MAX")
+	t.Assert(Vec2.New(1e-150, -1e-150).Normalize().ApproxEq(Vec2.New(diag, -diag)), "Vec2 Normalize at SAFE_MIN")
+	t.Assert(Vec4.New(1e150, 0.0, -1e150, 0.0).Normalize().ApproxEq(Vec4.New(diag, 0.0, -diag, 0.0)), "Vec4 Normalize at SAFE_MAX")
+	t.Assert(Quat.New(1e150, 1e150, 0.0, 0.0).Normalize().ApproxEq(Quat.New(diag, diag, 0.0, 0.0)), "Quat Normalize at SAFE_MAX")
+	t.Assert(Quat.New(1e-150, 0.0, 0.0, 0.0).Normalize().ApproxEq(Quat.New(1.0, 0.0, 0.0, 0.0)), "Quat Normalize at SAFE_MIN")
+
+	let qBoundary = Quat.New(1e-150, -2e-150, 0.5e-150, 3e-150)
+	t.Assert((qBoundary * qBoundary.Inverse()).ApproxEq(Quat.Identity()), "Quat boundary * Inverse == Identity")
+	let qUnit = Quat.New(0.5, -0.5, 0.5, 0.5)
+	t.Assert((qUnit * qUnit.Inverse()).ApproxEq(Quat.Identity()), "unit Quat * Inverse == Identity")
+
+	// Unrolled element-wise matrix Add/Sub and ApproxEqEps
+	let a3 = Mat3.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
+	let b3 = Mat3.FromArray([9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+	t.Assert((a3 + b3).ApproxEq(Mat3.FromArray([10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0])), "Mat3 elementwise Add")
+	t.Assert((a3 - b3).ApproxEq(Mat3.FromArray([-8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0])), "Mat3 elementwise Sub")
+	t.Assert(!a3.ApproxEqEps(b3, 1e-9), "Mat3 ApproxEqEps rejects differing entries")
+	let a4 = Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])
+	let b4 = Mat4.FromArray([16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+	t.Assert((a4 + b4).ApproxEq(Mat4.FromArray([17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0])), "Mat4 elementwise Add")
+	t.Assert((a4 - b4).ApproxEq(Mat4.FromArray([-15.0, -13.0, -11.0, -9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0])), "Mat4 elementwise Sub")
+	t.Assert(!a4.ApproxEqEps(b4, 1e-9), "Mat4 ApproxEqEps rejects differing entries")
+	t.Assert(a4.ApproxEq(Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])), "Mat4 ApproxEq exact")
+
+	// Direct unrolled Mat4.Mul cross-check against MulVec4 on arbitrary matrices
+	let x = Mat4.FromArray([1.0, -2.0, 0.5, 3.0, 4.0, 0.25, -1.0, 2.0, -0.5, 6.0, 2.0, -3.0, 1.5, 0.0, 7.0, 1.0])
+	let y = Mat4.FromArray([2.0, 1.0, -1.5, 0.0, 3.0, -0.5, 4.0, 2.5, 1.0, 2.0, 0.0, -1.0, -2.0, 5.0, 1.0, 3.0])
+	let v4 = Vec4.New(0.75, -1.25, 2.0, 1.0)
+	t.Assert((x * y).MulVec4(v4).ApproxEq(x.MulVec4(y.MulVec4(v4))), "Mat4 Mul associativity via MulVec4")
+}
+
 @Bench
 fun BenchVec3AngleBetween(b: ^testing.Bench) {
 	let a = Vec3.New(3.0, -4.0, 12.0)

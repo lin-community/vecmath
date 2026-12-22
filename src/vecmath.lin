@@ -24,10 +24,14 @@ const SINGULAR_DET_EPS: F64 = 1e-12
 const SLERP_LINEAR_DOT: F64 = 0.9995
 const TWO: F64 = 2.0
 const F64_MAX: F64 = 1.7976931348623157e308
+// Squared sums of up to 4 components stay finite and normal in [SAFE_MIN, SAFE_MAX].
+const SAFE_MIN: F64 = 1e-150
+const SAFE_MAX: F64 = 1e150
 
 fun Len2(x: F64, y: F64) -> F64 {
 	let m = math.Max(math.Abs(x), math.Abs(y))
 	if m == 0.0 { return 0.0 }
+	if m >= SAFE_MIN && m <= SAFE_MAX { return math.Sqrt(x * x + y * y) }
 	if m > F64_MAX { return m }
 	let sx = x / m
 	let sy = y / m
@@ -37,6 +41,7 @@ fun Len2(x: F64, y: F64) -> F64 {
 fun Len3(x: F64, y: F64, z: F64) -> F64 {
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Abs(z))
 	if m == 0.0 { return 0.0 }
+	if m >= SAFE_MIN && m <= SAFE_MAX { return math.Sqrt(x * x + y * y + z * z) }
 	if m > F64_MAX { return m }
 	let sx = x / m
 	let sy = y / m
@@ -47,6 +52,9 @@ fun Len3(x: F64, y: F64, z: F64) -> F64 {
 fun Len4(x: F64, y: F64, z: F64, w: F64) -> F64 {
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Max(math.Abs(z), math.Abs(w)))
 	if m == 0.0 { return 0.0 }
+	if m >= SAFE_MIN && m <= SAFE_MAX {
+		return math.Sqrt(x * x + y * y + z * z + w * w)
+	}
 	if m > F64_MAX { return m }
 	let sx = x / m
 	let sy = y / m
@@ -223,6 +231,10 @@ def Vec2 {
 	pub fun Normalize(self) -> Vec2 {
 		let m = math.Max(math.Abs(self.x), math.Abs(self.y))
 		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y)
+			return Vec2{ x: self.x * inv; y: self.y * inv }
+		}
 		let sx = self.x / m
 		let sy = self.y / m
 		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy)
@@ -446,6 +458,10 @@ def Vec3 {
 	pub fun Normalize(self) -> Vec3 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
 		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
+			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
+		}
 		let sx = self.x / m
 		let sy = self.y / m
 		let sz = self.z / m
@@ -749,6 +765,15 @@ def Vec4 {
 	pub fun Normalize(self) -> Vec4 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
 		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+			return Vec4{
+				x: self.x * inv
+				y: self.y * inv
+				z: self.z * inv
+				w: self.w * inv
+			}
+		}
 		let sx = self.x / m
 		let sy = self.y / m
 		let sz = self.z / m
@@ -1135,33 +1160,35 @@ def Mat3 {
 		let m12 = self.m[7]
 		let m22 = self.m[8]
 
-		var scale: F64 = 0.0
-		var i: I64 = 0
-		for i < 9 {
-			let a = math.Abs(self.m[i])
-			if a > scale {
-				scale = a
-			}
-			i += 1
-		}
+		let a0 = math.Abs(m00)
+		let a1 = math.Abs(m10)
+		let a2 = math.Abs(m20)
+		let a3 = math.Abs(m01)
+		let a4 = math.Abs(m11)
+		let a5 = math.Abs(m21)
+		let a6 = math.Abs(m02)
+		let a7 = math.Abs(m12)
+		let a8 = math.Abs(m22)
+		let scale = math.Max(math.Max(math.Max(a0, a1), math.Max(a2, a3)), math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8)))
 		if scale == 0.0 { return .None }
+		let invScale = 1.0 / scale
 
-		let n00 = m00 / scale
-		let n10 = m10 / scale
-		let n20 = m20 / scale
-		let n01 = m01 / scale
-		let n11 = m11 / scale
-		let n21 = m21 / scale
-		let n02 = m02 / scale
-		let n12 = m12 / scale
-		let n22 = m22 / scale
+		let n00 = m00 * invScale
+		let n10 = m10 * invScale
+		let n20 = m20 * invScale
+		let n01 = m01 * invScale
+		let n11 = m11 * invScale
+		let n21 = m21 * invScale
+		let n02 = m02 * invScale
+		let n12 = m12 * invScale
+		let n22 = m22 * invScale
 
 		let c00 = n11 * n22 - n21 * n12
 		let c10 = n21 * n02 - n01 * n22
 		let c20 = n01 * n12 - n11 * n02
 		let det = n00 * c00 + n10 * c10 + n20 * c20
 		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
-		let outScale = 1.0 / det / scale
+		let outScale = invScale / det
 		let c01 = n20 * n12 - n10 * n22
 		let c11 = n00 * n22 - n20 * n02
 		let c21 = n10 * n02 - n00 * n12
@@ -1177,12 +1204,7 @@ def Mat3 {
 	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Mat3, eps: F64) -> Bool {
-		var i: I64 = 0
-		for i < 9 {
-			if !ApproxEqEps(self.m[i], other.m[i], eps) { return false }
-			i += 1
-		}
-		true
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) && ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) && ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) && ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) && ApproxEqEps(self.m[8], other.m[8], eps)
 	}
 
 	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `EPSILON`.
@@ -1194,40 +1216,39 @@ def Mat3 {
 
 def Mat3: Add, Sub, Mul {
 	pub fun Add(self, other: Mat3) -> Mat3 {
-		var out: Array[F64, 9] = Array.Zero()
-		var i: I64 = 0
-		for i < 9 {
-			out[i] = self.m[i] + other.m[i]
-			i += 1
+		Mat3{
+			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8]]
 		}
-		Mat3{ m: out }
 	}
 
 	pub fun Sub(self, other: Mat3) -> Mat3 {
-		var out: Array[F64, 9] = Array.Zero()
-		var i: I64 = 0
-		for i < 9 {
-			out[i] = self.m[i] - other.m[i]
-			i += 1
+		Mat3{
+			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8]]
 		}
-		Mat3{ m: out }
 	}
 
 	pub fun Mul(self, other: Mat3) -> Mat3 {
-		var out: Array[F64, 9] = Array.Zero()
-		var c: I64 = 0
-		for c < 3 {
-			let b0 = other.m[c * 3]
-			let b1 = other.m[c * 3 + 1]
-			let b2 = other.m[c * 3 + 2]
-			var r: I64 = 0
-			for r < 3 {
-				out[c * 3 + r] = self.m[r] * b0 + self.m[3 + r] * b1 + self.m[6 + r] * b2
-				r += 1
-			}
-			c += 1
+		let s0 = self.m[0]
+		let s1 = self.m[1]
+		let s2 = self.m[2]
+		let s3 = self.m[3]
+		let s4 = self.m[4]
+		let s5 = self.m[5]
+		let s6 = self.m[6]
+		let s7 = self.m[7]
+		let s8 = self.m[8]
+		let o0 = other.m[0]
+		let o1 = other.m[1]
+		let o2 = other.m[2]
+		let o3 = other.m[3]
+		let o4 = other.m[4]
+		let o5 = other.m[5]
+		let o6 = other.m[6]
+		let o7 = other.m[7]
+		let o8 = other.m[8]
+		Mat3{
+			m: [s0 * o0 + s3 * o1 + s6 * o2, s1 * o0 + s4 * o1 + s7 * o2, s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5, s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5, s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8, s2 * o6 + s5 * o7 + s8 * o8]
 		}
-		Mat3{ m: out }
 	}
 }
 
@@ -1569,23 +1590,24 @@ def Mat4 {
 			i += 1
 		}
 		if scale == 0.0 { return .None }
+		let invScale = 1.0 / scale
 
-		let n00 = a00 / scale
-		let n10 = a10 / scale
-		let n20 = a20 / scale
-		let n30 = a30 / scale
-		let n01 = a01 / scale
-		let n11 = a11 / scale
-		let n21 = a21 / scale
-		let n31 = a31 / scale
-		let n02 = a02 / scale
-		let n12 = a12 / scale
-		let n22 = a22 / scale
-		let n32 = a32 / scale
-		let n03 = a03 / scale
-		let n13 = a13 / scale
-		let n23 = a23 / scale
-		let n33 = a33 / scale
+		let n00 = a00 * invScale
+		let n10 = a10 * invScale
+		let n20 = a20 * invScale
+		let n30 = a30 * invScale
+		let n01 = a01 * invScale
+		let n11 = a11 * invScale
+		let n21 = a21 * invScale
+		let n31 = a31 * invScale
+		let n02 = a02 * invScale
+		let n12 = a12 * invScale
+		let n22 = a22 * invScale
+		let n32 = a32 * invScale
+		let n03 = a03 * invScale
+		let n13 = a13 * invScale
+		let n23 = a23 * invScale
+		let n33 = a33 * invScale
 
 		let s0 = n00 * n11 - n10 * n01
 		let s1 = n00 * n12 - n10 * n02
@@ -1603,7 +1625,7 @@ def Mat4 {
 
 		let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
 		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
-		let outScale = 1.0 / det / scale
+		let outScale = invScale / det
 
 		.Some(Mat4{
 			m: [(n11 * c5 - n12 * c4 + n13 * c3) * outScale, (-n10 * c5 + n12 * c2 - n13 * c1) * outScale, (n10 * c4 - n11 * c2 + n13 * c0) * outScale, (-n10 * c3 + n11 * c1 - n12 * c0) * outScale, (-n01 * c5 + n02 * c4 - n03 * c3) * outScale, (n00 * c5 - n02 * c2 + n03 * c1) * outScale, (-n00 * c4 + n01 * c2 - n03 * c0) * outScale, (n00 * c3 - n01 * c1 + n02 * c0) * outScale, (n31 * s5 - n32 * s4 + n33 * s3) * outScale, (-n30 * s5 + n32 * s2 - n33 * s1) * outScale, (n30 * s4 - n31 * s2 + n33 * s0) * outScale, (-n30 * s3 + n31 * s1 - n32 * s0) * outScale, (-n21 * s5 + n22 * s4 - n23 * s3) * outScale, (n20 * s5 - n22 * s2 + n23 * s1) * outScale, (-n20 * s4 + n21 * s2 - n23 * s0) * outScale, (n20 * s3 - n21 * s1 + n22 * s0) * outScale]
@@ -1613,12 +1635,7 @@ def Mat4 {
 	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Mat4, eps: F64) -> Bool {
-		var i: I64 = 0
-		for i < 16 {
-			if !ApproxEqEps(self.m[i], other.m[i], eps) { return false }
-			i += 1
-		}
-		true
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) && ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) && ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) && ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) && ApproxEqEps(self.m[8], other.m[8], eps) && ApproxEqEps(self.m[9], other.m[9], eps) && ApproxEqEps(self.m[10], other.m[10], eps) && ApproxEqEps(self.m[11], other.m[11], eps) && ApproxEqEps(self.m[12], other.m[12], eps) && ApproxEqEps(self.m[13], other.m[13], eps) && ApproxEqEps(self.m[14], other.m[14], eps) && ApproxEqEps(self.m[15], other.m[15], eps)
 	}
 
 	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `EPSILON`.
@@ -1630,41 +1647,21 @@ def Mat4 {
 
 def Mat4: Add, Sub, Mul {
 	pub fun Add(self, other: Mat4) -> Mat4 {
-		var out: Array[F64, 16] = Array.Zero()
-		var i: I64 = 0
-		for i < 16 {
-			out[i] = self.m[i] + other.m[i]
-			i += 1
+		Mat4{
+			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8], self.m[9] + other.m[9], self.m[10] + other.m[10], self.m[11] + other.m[11], self.m[12] + other.m[12], self.m[13] + other.m[13], self.m[14] + other.m[14], self.m[15] + other.m[15]]
 		}
-		Mat4{ m: out }
 	}
 
 	pub fun Sub(self, other: Mat4) -> Mat4 {
-		var out: Array[F64, 16] = Array.Zero()
-		var i: I64 = 0
-		for i < 16 {
-			out[i] = self.m[i] - other.m[i]
-			i += 1
+		Mat4{
+			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8], self.m[9] - other.m[9], self.m[10] - other.m[10], self.m[11] - other.m[11], self.m[12] - other.m[12], self.m[13] - other.m[13], self.m[14] - other.m[14], self.m[15] - other.m[15]]
 		}
-		Mat4{ m: out }
 	}
 
 	pub fun Mul(self, other: Mat4) -> Mat4 {
-		var out: Array[F64, 16] = Array.Zero()
-		var c: I64 = 0
-		for c < 4 {
-			let b0 = other.m[c * 4]
-			let b1 = other.m[c * 4 + 1]
-			let b2 = other.m[c * 4 + 2]
-			let b3 = other.m[c * 4 + 3]
-			var r: I64 = 0
-			for r < 4 {
-				out[c * 4 + r] = self.m[r] * b0 + self.m[4 + r] * b1 + self.m[8 + r] * b2 + self.m[12 + r] * b3
-				r += 1
-			}
-			c += 1
+		Mat4{
+			m: [self.m[0] * other.m[0] + self.m[4] * other.m[1] + self.m[8] * other.m[2] + self.m[12] * other.m[3], self.m[1] * other.m[0] + self.m[5] * other.m[1] + self.m[9] * other.m[2] + self.m[13] * other.m[3], self.m[2] * other.m[0] + self.m[6] * other.m[1] + self.m[10] * other.m[2] + self.m[14] * other.m[3], self.m[3] * other.m[0] + self.m[7] * other.m[1] + self.m[11] * other.m[2] + self.m[15] * other.m[3], self.m[0] * other.m[4] + self.m[4] * other.m[5] + self.m[8] * other.m[6] + self.m[12] * other.m[7], self.m[1] * other.m[4] + self.m[5] * other.m[5] + self.m[9] * other.m[6] + self.m[13] * other.m[7], self.m[2] * other.m[4] + self.m[6] * other.m[5] + self.m[10] * other.m[6] + self.m[14] * other.m[7], self.m[3] * other.m[4] + self.m[7] * other.m[5] + self.m[11] * other.m[6] + self.m[15] * other.m[7], self.m[0] * other.m[8] + self.m[4] * other.m[9] + self.m[8] * other.m[10] + self.m[12] * other.m[11], self.m[1] * other.m[8] + self.m[5] * other.m[9] + self.m[9] * other.m[10] + self.m[13] * other.m[11], self.m[2] * other.m[8] + self.m[6] * other.m[9] + self.m[10] * other.m[10] + self.m[14] * other.m[11], self.m[3] * other.m[8] + self.m[7] * other.m[9] + self.m[11] * other.m[10] + self.m[15] * other.m[11], self.m[0] * other.m[12] + self.m[4] * other.m[13] + self.m[8] * other.m[14] + self.m[12] * other.m[15], self.m[1] * other.m[12] + self.m[5] * other.m[13] + self.m[9] * other.m[14] + self.m[13] * other.m[15], self.m[2] * other.m[12] + self.m[6] * other.m[13] + self.m[10] * other.m[14] + self.m[14] * other.m[15], self.m[3] * other.m[12] + self.m[7] * other.m[13] + self.m[11] * other.m[14] + self.m[15] * other.m[15]]
 		}
-		Mat4{ m: out }
 	}
 }
 
@@ -1778,6 +1775,15 @@ def Quat {
 	pub fun Normalize(self) -> Quat {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
 		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+			return Quat{
+				x: self.x * inv
+				y: self.y * inv
+				z: self.z * inv
+				w: self.w * inv
+			}
+		}
 		let sx = self.x / m
 		let sy = self.y / m
 		let sz = self.z / m
@@ -1807,16 +1813,25 @@ def Quat {
 	pub fun Inverse(self) -> Quat {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
 		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let invLenSq = 1.0 / (self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+			return Quat{
+				x: -self.x * invLenSq
+				y: -self.y * invLenSq
+				z: -self.z * invLenSq
+				w: self.w * invLenSq
+			}
+		}
 		let ux = self.x / m
 		let uy = self.y / m
 		let uz = self.z / m
 		let uw = self.w / m
-		let invScaled = 1.0 / (ux * ux + uy * uy + uz * uz + uw * uw)
+		let k = 1.0 / (ux * ux + uy * uy + uz * uz + uw * uw) / m
 		Quat{
-			x: -ux * invScaled / m
-			y: -uy * invScaled / m
-			z: -uz * invScaled / m
-			w: uw * invScaled / m
+			x: -ux * k
+			y: -uy * k
+			z: -uz * k
+			w: uw * k
 		}
 	}
 
@@ -1824,9 +1839,17 @@ def Quat {
 
 	pub fun RotateVec3(self, v: Vec3) -> Vec3 {
 		let q = self.Normalize()
-		let u = Vec3{ x: q.x; y: q.y; z: q.z }
-		let t = u.Cross(v).Scale(2.0)
-		v + t.Scale(q.w) + u.Cross(t)
+		let ux = q.x
+		let uy = q.y
+		let uz = q.z
+		let tx = TWO * (uy * v.z - uz * v.y)
+		let ty = TWO * (uz * v.x - ux * v.z)
+		let tz = TWO * (ux * v.y - uy * v.x)
+		Vec3{
+			x: v.x + q.w * tx + (uy * tz - uz * ty)
+			y: v.y + q.w * ty + (uz * tx - ux * tz)
+			z: v.z + q.w * tz + (ux * ty - uy * tx)
+		}
 	}
 
 	/// Spherical linear interpolation between `a` and `b` at `t` along the shortest 3D rotation arc.

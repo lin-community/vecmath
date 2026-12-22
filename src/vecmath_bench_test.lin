@@ -1,0 +1,84 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Bench
+fun BenchVec3Dot(b: ^testing.Bench) {
+	let a = Vec3.New(3.0, -4.0, 12.0)
+	let c = Vec3.New(-2.0, 5.0, 1.0)
+	b.Iter(() => { b.Keep(a.Dot(c)) })
+}
+
+@Bench
+fun BenchVec3Cross(b: ^testing.Bench) {
+	let a = Vec3.New(3.0, -4.0, 12.0)
+	let c = Vec3.New(-2.0, 5.0, 1.0)
+	b.Iter(() => { b.Keep(a.Cross(c)) })
+}
+
+@Bench
+fun BenchVec3Normalize(b: ^testing.Bench) {
+	let a = Vec3.New(3.0, -4.0, 12.0)
+	b.Iter(() => { b.Keep(a.Normalize()) })
+}
+
+@Bench
+fun BenchVec3Len(b: ^testing.Bench) {
+	let a = Vec3.New(3.0, -4.0, 12.0)
+	b.Iter(() => { b.Keep(a.Len()) })
+}
+
+@Bench
+fun BenchMat3Mul(b: ^testing.Bench) {
+	let a = Mat3.RotateZ(0.7) * Mat3.Translate(Vec2.New(1.0, 2.0))
+	let c = Mat3.Scale(Vec3.New(2.0, 3.0, 4.0))
+	b.Iter(() => { b.Keep(a * c) })
+}
+
+@Bench
+fun BenchMat4Mul(b: ^testing.Bench) {
+	let a = Mat4.RotateY(-1.1) * Mat4.Translate(Vec3.New(4.0, -2.0, 7.0))
+	let c = Mat4.Scale(Vec3.New(2.0, 3.0, 4.0))
+	b.Iter(() => { b.Keep(a * c) })
+}
+
+@Bench
+fun BenchMat4MulVec4(b: ^testing.Bench) {
+	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
+	let v = Vec4.New(1.25, -2.5, 3.75, 1.0)
+	b.Iter(() => { b.Keep(m.MulVec4(v)) })
+}
+
+@Bench
+fun BenchMat4TransformPoint3(b: ^testing.Bench) {
+	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
+	let p = Vec3.New(1.25, -2.5, 3.75)
+	b.Iter(() => { b.Keep(m.TransformPoint3(p)) })
+}
+
+@Bench
+fun BenchMat4Inverse(b: ^testing.Bench) {
+	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
+	b.Iter(() => { b.Keep(m.Inverse()) })
+}
+
+@Bench
+fun BenchQuatMul(b: ^testing.Bench) {
+	let a = Quat.FromEuler(0.3, -0.7, 0.2)
+	let c = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.8)
+	b.Iter(() => { b.Keep(a * c) })
+}
+
+@Bench
+fun BenchQuatRotateVec3(b: ^testing.Bench) {
+	let q = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.8)
+	let v = Vec3.New(1.25, -2.5, 3.75)
+	b.Iter(() => { b.Keep(q.RotateVec3(v)) })
+}
+
+@Bench
+fun BenchQuatSlerp(b: ^testing.Bench) {
+	let a = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.2)
+	let c = Quat.FromAxisAngle(Vec3.New(-2.0, 1.0, 3.0).Normalize(), 1.1)
+	b.Iter(() => { b.Keep(Quat.Slerp(a, c, 0.35)) })
+}

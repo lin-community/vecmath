@@ -4,7 +4,8 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
 
 ## Features
 
-- **Zero-GC pure value types (`@file:NoGC`, `F64` precision)**: suitable for real-time 2D/3D games, graphics pipelines, physics simulations, and WebAssembly/bare-metal loops.
+- **Zero-GC pure value types (`@file:NoGC`, `F64` precision)**: all vector, matrix, quaternion, and AABB kernels are allocation-free value types suitable for real-time 2D/3D games, graphics pipelines, physics simulations, and WebAssembly/bare-metal loops.
+- **Fast hot paths**: scale-safe normalization/length fast paths avoid per-component divisions for normal magnitudes while preserving overflow/underflow safety, and matrix multiplication/Add/Sub/inversion are unrolled with reciprocal scaling.
 - **Scalar helpers & constants**: `PI`, `TAU`, `HALF_PI`, `EPSILON`, `DegToRad`, `RadToDeg`, `Clamp`, `Lerp`, `SmoothStep`, `Asin`, `Acos`, `ApproxEq`, and `ApproxEqEps`.
 - **Vectors (`Vec2`, `Vec3`, `Vec4`)**: operator traits (`+`, `-`, `*`, unary `-`), `Scale`, `Dot`, `Cross` (`Vec3` 3D cross & `Vec2` 2D scalar wedge product), `LenSq`, `Len`, `Distance`, zero-safe `Normalize`, `Lerp`, `Reflect`, `Project`, Kahan-stable `AngleBetween`, and `ApproxEq`.
 - **Column-major matrices (`Mat3`, `Mat4`)**: OpenGL / GLSL / WebGPU / Godot right-handed convention (`m[col * N + row]`, translation in last column, right-to-left `proj * view * model` composition), `MulVec4`, `TransformPoint3` (with perspective divide), `TransformDir3`, `Transpose`, `Determinant`, singularity-safe `Inverse() -> ?Mat4`, `Translate`, `Scale`, `RotateX/Y/Z`, `RotateAxis`, `FromTRS`, `LookAt`, `Perspective`, `PerspectiveZO`, and `Orthographic`.
@@ -15,8 +16,10 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.1.0"
+"lin-community/vecmath" = "0.1.4"
 ```
+
+Requires Lin `>=0.20.0`.
 
 ```bash
 lin fetch
@@ -53,6 +56,16 @@ pub fun Main() -> I64 {
 	}
 	0
 }
+```
+
+## Performance & benchmarks
+
+All kernels are covered by `@file:NoGC`; benchmarks live in `src/vecmath_bench_test.lin`
+and cover dot/cross/normalize/length, `Mat3`/`Mat4` multiplication, vector transforms,
+inversion, and quaternion multiply/rotate/slerp. Run them with:
+
+```bash
+lin bench . --samples 5 --time 200ms
 ```
 
 ## License
