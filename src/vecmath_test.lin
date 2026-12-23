@@ -711,3 +711,290 @@ fun BenchMat4MulInverse(b: ^testing.Bench) {
 fun BenchQuatFromEuler(b: ^testing.Bench) {
 	b.Iter(() => { b.Keep(Quat.FromEuler(0.42, -1.13, 0.77)) })
 }
+
+// ============================================================================
+// Differential tests: SIMD kernels vs naive scalar reference (strict epsilon)
+// ============================================================================
+
+fun StrictApprox(actual: F64, expected: F64, eps: F64) -> Bool {
+	if actual == expected { return true }
+	if actual != actual && expected != expected { return true }
+	let diff = math.Abs(actual - expected)
+	let tol = eps * math.Max(1.0, math.Max(math.Abs(actual), math.Abs(expected)))
+	diff <= tol
+}
+
+fun LcgNext(var state: U64) -> U64 {
+	state = state * 6364136223846793005u64 + 1442695040888963407u64
+	state
+}
+
+fun LcgF64(var state: U64, scale: F64) -> F64 {
+	let raw = (LcgNext(var state) >> 11u64) as F64
+	let unit = raw / 9007199254740992.0 // [0, 1)
+	(unit * 2.0 - 1.0) * scale
+}
+
+fun NaiveVec2Normalize(v: Vec2) -> Vec2 {
+	let m = math.Max(math.Abs(v.x), math.Abs(v.y))
+	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec2.Zero() }
+	let sx = v.x / m
+	let sy = v.y / m
+	let inv = 1.0 / math.Sqrt(sx * sx + sy * sy)
+	Vec2{ x: sx * inv; y: sy * inv }
+}
+
+fun NaiveVec3Normalize(v: Vec3) -> Vec3 {
+	let m = math.Max(math.Max(math.Abs(v.x), math.Abs(v.y)), math.Abs(v.z))
+	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec3.Zero() }
+	let sx = v.x / m
+	let sy = v.y / m
+	let sz = v.z / m
+	let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz)
+	Vec3{ x: sx * inv; y: sy * inv; z: sz * inv }
+}
+
+fun NaiveVec4Normalize(v: Vec4) -> Vec4 {
+	let m = math.Max(math.Max(math.Abs(v.x), math.Abs(v.y)), math.Max(math.Abs(v.z), math.Abs(v.w)))
+	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec4.Zero() }
+	let sx = v.x / m
+	let sy = v.y / m
+	let sz = v.z / m
+	let sw = v.w / m
+	let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
+	Vec4{
+		x: sx * inv
+		y: sy * inv
+		z: sz * inv
+		w: sw * inv
+	}
+}
+
+fun NaiveMat4Mul(a: Mat4, b: Mat4) -> Mat4 {
+	var out: Array[F64, 16] = Array.Zero()
+	var col: I64 = 0
+	for col < 4 {
+		var row: I64 = 0
+		for row < 4 {
+			var acc: F64 = 0.0
+			var k: I64 = 0
+			for k < 4 {
+				acc = acc + a.m[k * 4 + row] * b.m[col * 4 + k]
+				k += 1
+			}
+			out[col * 4 + row] = acc
+			row += 1
+		}
+		col += 1
+	}
+	Mat4{ m: out }
+}
+
+fun NaiveMat4MulVec4(m: Mat4, v: Vec4) -> Vec4 {
+	Vec4{
+		x: m.m[0] * v.x + m.m[4] * v.y + m.m[8] * v.z + m.m[12] * v.w
+		y: m.m[1] * v.x + m.m[5] * v.y + m.m[9] * v.z + m.m[13] * v.w
+		z: m.m[2] * v.x + m.m[6] * v.y + m.m[10] * v.z + m.m[14] * v.w
+		w: m.m[3] * v.x + m.m[7] * v.y + m.m[11] * v.z + m.m[15] * v.w
+	}
+}
+
+@Test
+fun TestDifferentialSimdVsScalarVec2(t: ^testing.Test) {
+	var rng: U64 = 0x123456789ABCDEF0u64
+	let eps = 1e-13
+	var i: I64 = 0
+	for i < 64 {
+		let s = if i % 8 == 0 {
+			1e-160
+		} else if i % 8 == 1 {
+			1e160
+		} else if i % 8 == 2 {
+			1e-6
+		} else {
+			100.0
+		}
+		let ax = LcgF64(var rng, s)
+		let ay = LcgF64(var rng, s)
+		let bx = LcgF64(var rng, s)
+		let by = LcgF64(var rng, s)
+		let k = LcgF64(var rng, 5.0)
+		let tv = LcgF64(var rng, 1.5)
+		let a = Vec2.New(ax, ay)
+		let b = Vec2.New(bx, by)
+
+		let add = a + b
+		t.Assert(StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps), "Vec2 Add diff")
+		let sub = a - b
+		t.Assert(StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps), "Vec2 Sub diff")
+		let mul = a * b
+		t.Assert(StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps), "Vec2 Mul diff")
+		let sc = a.Scale(k)
+		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps), "Vec2 Scale diff")
+		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by, eps), "Vec2 Dot diff")
+		let lr = a.Lerp(b, tv)
+		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps), "Vec2 Lerp diff")
+		let mn = a.Min(b)
+		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by), "Vec2 Min diff")
+		let mx = a.Max(b)
+		t.Assert(mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by), "Vec2 Max diff")
+		let n = a.Normalize()
+		let nr = NaiveVec2Normalize(a)
+		t.Assert(StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps), "Vec2 Normalize diff")
+		i += 1
+	}
+}
+
+@Test
+fun TestDifferentialSimdVsScalarVec3(t: ^testing.Test) {
+	var rng: U64 = 0x0FEDCBA987654321u64
+	let eps = 1e-13
+	var i: I64 = 0
+	for i < 64 {
+		let s = if i % 8 == 0 {
+			1e-160
+		} else if i % 8 == 1 {
+			1e160
+		} else if i % 8 == 2 {
+			1e-6
+		} else {
+			100.0
+		}
+		let ax = LcgF64(var rng, s)
+		let ay = LcgF64(var rng, s)
+		let az = LcgF64(var rng, s)
+		let bx = LcgF64(var rng, s)
+		let by = LcgF64(var rng, s)
+		let bz = LcgF64(var rng, s)
+		let k = LcgF64(var rng, 5.0)
+		let tv = LcgF64(var rng, 1.5)
+		let a = Vec3.New(ax, ay, az)
+		let b = Vec3.New(bx, by, bz)
+
+		let add = a + b
+		t.Assert(StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) && StrictApprox(add.z, az + bz, eps), "Vec3 Add diff")
+		let sub = a - b
+		t.Assert(StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) && StrictApprox(sub.z, az - bz, eps), "Vec3 Sub diff")
+		let mul = a * b
+		t.Assert(StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) && StrictApprox(mul.z, az * bz, eps), "Vec3 Mul diff")
+		let sc = a.Scale(k)
+		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) && StrictApprox(sc.z, az * k, eps), "Vec3 Scale diff")
+		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by + az * bz, eps), "Vec3 Dot diff")
+		let cr = a.Cross(b)
+		t.Assert(StrictApprox(cr.x, ay * bz - az * by, eps) && StrictApprox(cr.y, az * bx - ax * bz, eps) && StrictApprox(cr.z, ax * by - ay * bx, eps), "Vec3 Cross diff")
+		let lr = a.Lerp(b, tv)
+		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps) && StrictApprox(lr.z, az + (bz - az) * tv, eps), "Vec3 Lerp diff")
+		let mn = a.Min(b)
+		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by) && mn.z == math.Min(az, bz), "Vec3 Min diff")
+		let mx = a.Max(b)
+		t.Assert(mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by) && mx.z == math.Max(az, bz), "Vec3 Max diff")
+		let n = a.Normalize()
+		let nr = NaiveVec3Normalize(a)
+		t.Assert(StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) && StrictApprox(n.z, nr.z, eps), "Vec3 Normalize diff")
+		i += 1
+	}
+}
+
+@Test
+fun TestDifferentialSimdVsScalarVec4(t: ^testing.Test) {
+	var rng: U64 = 0xDEADBEEFCAFEBABEu64
+	let eps = 1e-13
+	var i: I64 = 0
+	for i < 64 {
+		let s = if i % 8 == 0 {
+			1e-160
+		} else if i % 8 == 1 {
+			1e160
+		} else if i % 8 == 2 {
+			1e-6
+		} else {
+			100.0
+		}
+		let ax = LcgF64(var rng, s)
+		let ay = LcgF64(var rng, s)
+		let az = LcgF64(var rng, s)
+		let aw = LcgF64(var rng, s)
+		let bx = LcgF64(var rng, s)
+		let by = LcgF64(var rng, s)
+		let bz = LcgF64(var rng, s)
+		let bw = LcgF64(var rng, s)
+		let k = LcgF64(var rng, 5.0)
+		let tv = LcgF64(var rng, 1.5)
+		let a = Vec4.New(ax, ay, az, aw)
+		let b = Vec4.New(bx, by, bz, bw)
+
+		let add = a + b
+		t.Assert(StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) && StrictApprox(add.z, az + bz, eps) && StrictApprox(add.w, aw + bw, eps), "Vec4 Add diff")
+		let sub = a - b
+		t.Assert(StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) && StrictApprox(sub.z, az - bz, eps) && StrictApprox(sub.w, aw - bw, eps), "Vec4 Sub diff")
+		let mul = a * b
+		t.Assert(StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) && StrictApprox(mul.z, az * bz, eps) && StrictApprox(mul.w, aw * bw, eps), "Vec4 Mul diff")
+		let sc = a.Scale(k)
+		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) && StrictApprox(sc.z, az * k, eps) && StrictApprox(sc.w, aw * k, eps), "Vec4 Scale diff")
+		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by + az * bz + aw * bw, eps), "Vec4 Dot diff")
+		let lr = a.Lerp(b, tv)
+		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps) && StrictApprox(lr.z, az + (bz - az) * tv, eps) && StrictApprox(lr.w, aw + (bw - aw) * tv, eps), "Vec4 Lerp diff")
+		let mn = a.Min(b)
+		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by) && mn.z == math.Min(az, bz) && mn.w == math.Min(aw, bw), "Vec4 Min diff")
+		let mx = a.Max(b)
+		t.Assert(mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by) && mx.z == math.Max(az, bz) && mx.w == math.Max(aw, bw), "Vec4 Max diff")
+		let n = a.Normalize()
+		let nr = NaiveVec4Normalize(a)
+		t.Assert(StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) && StrictApprox(n.z, nr.z, eps) && StrictApprox(n.w, nr.w, eps), "Vec4 Normalize diff")
+		i += 1
+	}
+}
+
+@Test
+fun TestDifferentialSimdVsScalarMat4(t: ^testing.Test) {
+	var rng: U64 = 0x517CC1B727220A95u64
+	let eps = 1e-12
+	var i: I64 = 0
+	for i < 64 {
+		let s = if i % 8 == 0 {
+			0.01
+		} else if i % 8 == 1 {
+			1e3
+		} else {
+			25.0
+		}
+		var am: Array[F64, 16] = Array.Zero()
+		var bm: Array[F64, 16] = Array.Zero()
+		var j: I64 = 0
+		for j < 16 {
+			am[j] = LcgF64(var rng, s)
+			bm[j] = LcgF64(var rng, s)
+			j += 1
+		}
+		let a = Mat4.FromArray(am)
+		let b = Mat4.FromArray(bm)
+		let v = Vec4.New(LcgF64(var rng, s), LcgF64(var rng, s), LcgF64(var rng, s), LcgF64(var rng, s))
+		let p = Vec3.New(LcgF64(var rng, s), LcgF64(var rng, s), LcgF64(var rng, s))
+
+		let add = a + b
+		let sub = a - b
+		let mul = a * b
+		let mulRef = NaiveMat4Mul(a, b)
+		j = 0
+		for j < 16 {
+			t.Assert(StrictApprox(add.m[j], am[j] + bm[j], eps), "Mat4 Add diff")
+			t.Assert(StrictApprox(sub.m[j], am[j] - bm[j], eps), "Mat4 Sub diff")
+			t.Assert(StrictApprox(mul.m[j], mulRef.m[j], eps), "Mat4 Mul diff")
+			j += 1
+		}
+
+		let mv = a.MulVec4(v)
+		let mvRef = NaiveMat4MulVec4(a, v)
+		t.Assert(StrictApprox(mv.x, mvRef.x, eps) && StrictApprox(mv.y, mvRef.y, eps) && StrictApprox(mv.z, mvRef.z, eps) && StrictApprox(mv.w, mvRef.w, eps), "Mat4 MulVec4 diff")
+
+		let pt = a.TransformPoint3(p)
+		let pt4Ref = NaiveMat4MulVec4(a, Vec4.New(p.x, p.y, p.z, 1.0))
+		let ptRef = if math.Abs(pt4Ref.w) > 1e-15 && pt4Ref.w != 1.0 { Vec3.New(pt4Ref.x / pt4Ref.w, pt4Ref.y / pt4Ref.w, pt4Ref.z / pt4Ref.w) } else { Vec3.New(pt4Ref.x, pt4Ref.y, pt4Ref.z) }
+		t.Assert(StrictApprox(pt.x, ptRef.x, 1e-10) && StrictApprox(pt.y, ptRef.y, 1e-10) && StrictApprox(pt.z, ptRef.z, 1e-10), "Mat4 TransformPoint3 diff")
+
+		let dir = a.TransformDir3(p)
+		let dirRef = NaiveMat4MulVec4(a, Vec4.New(p.x, p.y, p.z, 0.0))
+		t.Assert(StrictApprox(dir.x, dirRef.x, eps) && StrictApprox(dir.y, dirRef.y, eps) && StrictApprox(dir.z, dirRef.z, eps), "Mat4 TransformDir3 diff")
+		i += 1
+	}
+}

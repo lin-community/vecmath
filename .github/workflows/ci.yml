@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  LIN_VERSION: "0.20.2"
+  LIN_VERSION: "0.21.0"
 
 jobs:
   test:
@@ -54,8 +54,8 @@ jobs:
         run: lin check --deny-warnings .
 
       - name: Run tests
-        run: lin test --no-cache .
+        run: lin test --no-cache -v .
 
       - name: Race tests
         if: runner.os == 'Linux'
-        run: lin test --no-cache --race .
+        run: lin test --no-cache --race -v .
