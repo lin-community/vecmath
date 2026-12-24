@@ -379,9 +379,3 @@ def Vec2: Add, Sub, Mul, Neg {
 		Vec2{ x: -self.x; y: -self.y }
 	}
 }
-
-pub struct Vec3 {
-	pub x: F64 = 0.0
-	pub y: F64 = 0.0
-	pub z: F64 = 0.0
-}

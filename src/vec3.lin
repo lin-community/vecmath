@@ -2,6 +2,12 @@
 
 import core.math
 
+pub struct Vec3 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+}
+
 def Vec3 {
 	/// 3D double-precision vector (`x, y, z`).
 
@@ -252,11 +258,4 @@ def Vec3: Add, Sub, Mul, Neg {
 	pub fun Neg(self) -> Vec3 {
 		Vec3{ x: -self.x; y: -self.y; z: -self.z }
 	}
-}
-
-pub struct Vec4 {
-	pub x: F64 = 0.0
-	pub y: F64 = 0.0
-	pub z: F64 = 0.0
-	pub w: F64 = 0.0
 }

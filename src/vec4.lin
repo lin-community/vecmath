@@ -2,6 +2,13 @@
 
 import core.math
 
+pub struct Vec4 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+	pub w: F64 = 0.0
+}
+
 def Vec4 {
 	/// 4D double-precision homogeneous vector (`x, y, z, w`).
 
@@ -349,8 +356,4 @@ def Vec4: Add, Sub, Mul, Neg {
 			w: -self.w
 		}
 	}
-}
-
-pub struct Mat3 {
-	pub m: Array[F64, 9]
 }

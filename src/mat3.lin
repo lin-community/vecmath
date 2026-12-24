@@ -2,6 +2,10 @@
 
 import core.math
 
+pub struct Mat3 {
+	pub m: Array[F64, 9]
+}
+
 def Mat3 {
 	/// Column-major 3x3 matrix (`Array[F64, 9]`) following OpenGL/GLSL/WebGPU/Godot layout.
 	///
@@ -285,8 +289,4 @@ def Mat3: Add, Sub, Mul {
 			m: [s0 * o0 + s3 * o1 + s6 * o2, s1 * o0 + s4 * o1 + s7 * o2, s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5, s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5, s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8, s2 * o6 + s5 * o7 + s8 * o8]
 		}
 	}
-}
-
-pub struct Mat4 {
-	pub m: Array[F64, 16]
 }
