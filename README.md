@@ -5,7 +5,7 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
 ## Features
 
 - **Zero-GC pure value types (`@file:NoGC`, `F64` precision)**: all vector, matrix, quaternion, and AABB kernels are allocation-free value types suitable for real-time 2D/3D games, graphics pipelines, physics simulations, and WebAssembly/bare-metal loops.
-- **Fast hot paths & runtime-gated SIMD**: scale-safe normalization/length fast paths avoid per-component divisions for normal magnitudes while preserving overflow/underflow safety; `Vec2`/`Vec3`/`Vec4`/`Mat4` hot kernels dispatch through `core.simd.F64x2` gated by `core.cpu.Has(...)` with portable scalar fallbacks, and matrix multiplication/Add/Sub/inversion are unrolled with reciprocal scaling.
+- **Fast pure `@NoGC` scalar kernels**: scale-safe normalization/length fast paths avoid per-component divisions for normal magnitudes while preserving overflow/underflow safety; vector/matrix/quaternion kernels avoid `F64x2` pack/unpack overhead so hot ops stay compact and register-friendly across all targets, and matrix multiplication/Add/Sub/inversion are unrolled with reciprocal scaling.
 - **Scalar helpers & constants**: `PI`, `TAU`, `HALF_PI`, `EPSILON`, `DegToRad`, `RadToDeg`, `Clamp`, `Lerp`, `SmoothStep`, `Asin`, `Acos`, `ApproxEq`, and `ApproxEqEps`.
 - **Vectors (`Vec2`, `Vec3`, `Vec4`)**: operator traits (`+`, `-`, `*`, unary `-`), `Scale`, `Dot`, `Cross` (`Vec3` 3D cross & `Vec2` 2D scalar wedge product), `LenSq`, `Len`, `Distance`, zero-safe `Normalize`, `Lerp`, `Reflect`, `Project`, Kahan-stable `AngleBetween`, and `ApproxEq`.
 - **Column-major matrices (`Mat3`, `Mat4`)**: OpenGL / GLSL / WebGPU / Godot right-handed convention (`m[col * N + row]`, translation in last column, right-to-left `proj * view * model` composition), `MulVec4`, `TransformPoint3` (with perspective divide), `TransformDir3`, `Transpose`, `Determinant`, singularity-safe `Inverse() -> ?Mat4`, `Translate`, `Scale`, `RotateX/Y/Z`, `RotateAxis`, `FromTRS`, `LookAt`, `Perspective`, `PerspectiveZO`, and `Orthographic`.
@@ -16,7 +16,7 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.2.0"
+"lin-community/vecmath" = "0.2.1"
 ```
 
 Requires Lin `>=0.21.0`.

@@ -9,15 +9,7 @@
 
 @file:NoGC
 
-import core.cpu
 import core.math
-import core.simd
-
-/// Returns `true` when 128-bit `F64x2` SIMD hardware execution is supported at runtime.
-@Inline
-fun HasSimdF64() -> Bool {
-	BuildTarget.ARCH == .AArch64 && cpu.Has(.Asimd) || BuildTarget.ARCH == .X86_64 && cpu.Has(.Sse42)
-}
 
 pub const PI: F64 = 3.14159265358979323846
 pub const TAU: F64 = 6.28318530717958647692
@@ -189,19 +181,12 @@ def Vec2 {
 	/// Multiplies both components by scalar `s`.
 
 	pub fun Scale(self, s: F64) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2.Splat(s))
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: self.x * s; y: self.y * s }
 	}
 
 	/// Returns the dot product `self.x * other.x + self.y * other.y`.
 
 	pub fun Dot(self, other: Vec2) -> F64 {
-		if HasSimdF64() {
-			return simd.F64x2{ x0: self.x; x1: self.y }.Dot(simd.F64x2{ x0: other.x; x1: other.y })
-		}
 		self.x * other.x + self.y * other.y
 	}
 
@@ -246,18 +231,6 @@ def Vec2 {
 	pub fun Normalize(self) -> Vec2 {
 		let m = math.Max(math.Abs(self.x), math.Abs(self.y))
 		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
-		if HasSimdF64() {
-			let v = simd.F64x2{ x0: self.x; x1: self.y }
-			if m >= SAFE_MIN && m <= SAFE_MAX {
-				let inv = 1.0 / math.Sqrt(v.Dot(v))
-				let r = v.Mul(simd.F64x2.Splat(inv))
-				return Vec2{ x: r.x0; y: r.x1 }
-			}
-			let sv = v.Div(simd.F64x2.Splat(m))
-			let inv = 1.0 / math.Sqrt(sv.Dot(sv))
-			let r = sv.Mul(simd.F64x2.Splat(inv))
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y)
 			return Vec2{ x: self.x * inv; y: self.y * inv }
@@ -271,12 +244,6 @@ def Vec2 {
 	/// Linearly interpolates between `self` and `other` by factor `t`.
 
 	pub fun Lerp(self, other: Vec2, t: F64) -> Vec2 {
-		if HasSimdF64() {
-			let a = simd.F64x2{ x0: self.x; x1: self.y }
-			let b = simd.F64x2{ x0: other.x; x1: other.y }
-			let r = b.Sub(a).Fma(simd.F64x2.Splat(t), a)
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: Lerp(self.x, other.x, t); y: Lerp(self.y, other.y, t) }
 	}
 
@@ -334,20 +301,12 @@ def Vec2 {
 	/// Returns component-wise minimum of `self` and `other`.
 
 	pub fun Min(self, other: Vec2) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Min(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: math.Min(self.x, other.x); y: math.Min(self.y, other.y) }
 	}
 
 	/// Returns component-wise maximum of `self` and `other`.
 
 	pub fun Max(self, other: Vec2) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Max(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: math.Max(self.x, other.x); y: math.Max(self.y, other.y) }
 	}
 
@@ -378,26 +337,14 @@ def Vec2 {
 
 def Vec2: Add, Sub, Mul, Neg {
 	pub fun Add(self, other: Vec2) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Add(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: self.x + other.x; y: self.y + other.y }
 	}
 
 	pub fun Sub(self, other: Vec2) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Sub(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: self.x - other.x; y: self.y - other.y }
 	}
 
 	pub fun Mul(self, other: Vec2) -> Vec2 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec2{ x: r.x0; y: r.x1 }
-		}
 		Vec2{ x: self.x * other.x; y: self.y * other.y }
 	}
 
@@ -463,34 +410,18 @@ def Vec3 {
 	/// Multiplies all components by scalar `s`.
 
 	pub fun Scale(self, s: F64) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2.Splat(s))
-			return Vec3{ x: r.x0; y: r.x1; z: self.z * s }
-		}
 		Vec3{ x: self.x * s; y: self.y * s; z: self.z * s }
 	}
 
 	/// Returns the dot product `self.x * other.x + self.y * other.y + self.z * other.z`.
 
 	pub fun Dot(self, other: Vec3) -> F64 {
-		if HasSimdF64() {
-			let xy = simd.F64x2{ x0: self.x; x1: self.y }.Dot(simd.F64x2{ x0: other.x; x1: other.y })
-			return xy + self.z * other.z
-		}
 		self.x * other.x + self.y * other.y + self.z * other.z
 	}
 
 	/// Returns the right-handed 3D cross product `self x other`.
 
 	pub fun Cross(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let a1 = simd.F64x2{ x0: self.y; x1: self.z }
-			let b1 = simd.F64x2{ x0: other.z; x1: other.x }
-			let a2 = simd.F64x2{ x0: self.z; x1: self.x }
-			let b2 = simd.F64x2{ x0: other.y; x1: other.z }
-			let xy = a1.Mul(b1).Sub(a2.Mul(b2))
-			return Vec3{ x: xy.x0; y: xy.x1; z: self.x * other.y - self.y * other.x }
-		}
 		Vec3{
 			x: self.y * other.z - self.z * other.y
 			y: self.z * other.x - self.x * other.z
@@ -527,19 +458,6 @@ def Vec3 {
 	pub fun Normalize(self) -> Vec3 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
 		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
-		if HasSimdF64() {
-			let xy = simd.F64x2{ x0: self.x; x1: self.y }
-			if m >= SAFE_MIN && m <= SAFE_MAX {
-				let inv = 1.0 / math.Sqrt(xy.Dot(xy) + self.z * self.z)
-				let r = xy.Mul(simd.F64x2.Splat(inv))
-				return Vec3{ x: r.x0; y: r.x1; z: self.z * inv }
-			}
-			let sxy = xy.Div(simd.F64x2.Splat(m))
-			let sz = self.z / m
-			let inv = 1.0 / math.Sqrt(sxy.Dot(sxy) + sz * sz)
-			let r = sxy.Mul(simd.F64x2.Splat(inv))
-			return Vec3{ x: r.x0; y: r.x1; z: sz * inv }
-		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
 			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
@@ -554,12 +472,6 @@ def Vec3 {
 	/// Linearly interpolates between `self` and `other` by factor `t`.
 
 	pub fun Lerp(self, other: Vec3, t: F64) -> Vec3 {
-		if HasSimdF64() {
-			let a = simd.F64x2{ x0: self.x; x1: self.y }
-			let b = simd.F64x2{ x0: other.x; x1: other.y }
-			let r = b.Sub(a).Fma(simd.F64x2.Splat(t), a)
-			return Vec3{ x: r.x0; y: r.x1; z: Lerp(self.z, other.z, t) }
-		}
 		Vec3{
 			x: Lerp(self.x, other.x, t)
 			y: Lerp(self.y, other.y, t)
@@ -591,24 +503,28 @@ def Vec3 {
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec3) -> F64 {
-		let u = self.Normalize()
-		let v = other.Normalize()
-		if u.x == 0.0 && u.y == 0.0 && u.z == 0.0 || v.x == 0.0 && v.y == 0.0 && v.z == 0.0 {
-			return 0.0
+		let ma = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		let mb = math.Max(math.Max(math.Abs(other.x), math.Abs(other.y)), math.Abs(other.z))
+		if !(ma > 0.0) || ma > F64_MAX || !(mb > 0.0) || mb > F64_MAX { return 0.0 }
+		var ax = self.x
+		var ay = self.y
+		var az = self.z
+		var bx = other.x
+		var by = other.y
+		var bz = other.z
+		if ma < 1e-50 || ma > 1e50 || mb < 1e-50 || mb > 1e50 {
+			ax = ax / ma
+			ay = ay / ma
+			az = az / ma
+			bx = bx / mb
+			by = by / mb
+			bz = bz / mb
 		}
-		let ux = u.x
-		let uy = u.y
-		let uz = u.z
-		let vx = v.x
-		let vy = v.y
-		let vz = v.z
-		let dx = ux - vx
-		let dy = uy - vy
-		let dz = uz - vz
-		let sx = ux + vx
-		let sy = uy + vy
-		let sz = uz + vz
-		TWO * math.Atan2(math.Sqrt(dx * dx + dy * dy + dz * dz), math.Sqrt(sx * sx + sy * sy + sz * sz))
+		let cx = ay * bz - az * by
+		let cy = az * bx - ax * bz
+		let cz = ax * by - ay * bx
+		let dot = ax * bx + ay * by + az * bz
+		math.Atan2(math.Sqrt(cx * cx + cy * cy + cz * cz), dot)
 	}
 
 	/// Returns component-wise absolute values.
@@ -620,10 +536,6 @@ def Vec3 {
 	/// Returns component-wise minimum of `self` and `other`.
 
 	pub fun Min(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Min(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec3{ x: r.x0; y: r.x1; z: math.Min(self.z, other.z) }
-		}
 		Vec3{
 			x: math.Min(self.x, other.x)
 			y: math.Min(self.y, other.y)
@@ -634,10 +546,6 @@ def Vec3 {
 	/// Returns component-wise maximum of `self` and `other`.
 
 	pub fun Max(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Max(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec3{ x: r.x0; y: r.x1; z: math.Max(self.z, other.z) }
-		}
 		Vec3{
 			x: math.Max(self.x, other.x)
 			y: math.Max(self.y, other.y)
@@ -687,26 +595,14 @@ def Vec3 {
 
 def Vec3: Add, Sub, Mul, Neg {
 	pub fun Add(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Add(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec3{ x: r.x0; y: r.x1; z: self.z + other.z }
-		}
 		Vec3{ x: self.x + other.x; y: self.y + other.y; z: self.z + other.z }
 	}
 
 	pub fun Sub(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Sub(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec3{ x: r.x0; y: r.x1; z: self.z - other.z }
-		}
 		Vec3{ x: self.x - other.x; y: self.y - other.y; z: self.z - other.z }
 	}
 
 	pub fun Mul(self, other: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let r = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2{ x0: other.x; x1: other.y })
-			return Vec3{ x: r.x0; y: r.x1; z: self.z * other.z }
-		}
 		Vec3{ x: self.x * other.x; y: self.y * other.y; z: self.z * other.z }
 	}
 
@@ -830,17 +726,6 @@ def Vec4 {
 	/// Multiplies all components by scalar `s`.
 
 	pub fun Scale(self, s: F64) -> Vec4 {
-		if HasSimdF64() {
-			let sv = simd.F64x2.Splat(s)
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Mul(sv)
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Mul(sv)
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: self.x * s
 			y: self.y * s
@@ -852,11 +737,6 @@ def Vec4 {
 	/// Returns the 4D dot product.
 
 	pub fun Dot(self, other: Vec4) -> F64 {
-		if HasSimdF64() {
-			let pLo = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2{ x0: other.x; x1: other.y })
-			let pHi = simd.F64x2{ x0: self.z; x1: self.w }.Mul(simd.F64x2{ x0: other.z; x1: other.w })
-			return pLo.Add(pHi).Sum()
-		}
 		self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
 	}
 
@@ -889,35 +769,6 @@ def Vec4 {
 	pub fun Normalize(self) -> Vec4 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
 		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }
-			if m >= SAFE_MIN && m <= SAFE_MAX {
-				let lenSq = lo.Mul(lo).Add(hi.Mul(hi)).Sum()
-				let inv = simd.F64x2.Splat(1.0 / math.Sqrt(lenSq))
-				let rLo = lo.Mul(inv)
-				let rHi = hi.Mul(inv)
-				return Vec4{
-					x: rLo.x0
-					y: rLo.x1
-					z: rHi.x0
-					w: rHi.x1
-				}
-			}
-			let mv = simd.F64x2.Splat(m)
-			let sLo = lo.Div(mv)
-			let sHi = hi.Div(mv)
-			let lenSq = sLo.Mul(sLo).Add(sHi.Mul(sHi)).Sum()
-			let inv = simd.F64x2.Splat(1.0 / math.Sqrt(lenSq))
-			let rLo = sLo.Mul(inv)
-			let rHi = sHi.Mul(inv)
-			return Vec4{
-				x: rLo.x0
-				y: rLo.x1
-				z: rHi.x0
-				w: rHi.x1
-			}
-		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
 			return Vec4{
@@ -943,21 +794,6 @@ def Vec4 {
 	/// Linearly interpolates between `self` and `other` by factor `t`.
 
 	pub fun Lerp(self, other: Vec4, t: F64) -> Vec4 {
-		if HasSimdF64() {
-			let tv = simd.F64x2.Splat(t)
-			let aLo = simd.F64x2{ x0: self.x; x1: self.y }
-			let bLo = simd.F64x2{ x0: other.x; x1: other.y }
-			let aHi = simd.F64x2{ x0: self.z; x1: self.w }
-			let bHi = simd.F64x2{ x0: other.z; x1: other.w }
-			let rLo = bLo.Sub(aLo).Fma(tv, aLo)
-			let rHi = bHi.Sub(aHi).Fma(tv, aHi)
-			return Vec4{
-				x: rLo.x0
-				y: rLo.x1
-				z: rHi.x0
-				w: rHi.x1
-			}
-		}
 		Vec4{
 			x: Lerp(self.x, other.x, t)
 			y: Lerp(self.y, other.y, t)
@@ -1034,16 +870,6 @@ def Vec4 {
 	/// Returns component-wise minimum of `self` and `other`.
 
 	pub fun Min(self, other: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Min(simd.F64x2{ x0: other.x; x1: other.y })
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Min(simd.F64x2{ x0: other.z; x1: other.w })
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: math.Min(self.x, other.x)
 			y: math.Min(self.y, other.y)
@@ -1055,16 +881,6 @@ def Vec4 {
 	/// Returns component-wise maximum of `self` and `other`.
 
 	pub fun Max(self, other: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Max(simd.F64x2{ x0: other.x; x1: other.y })
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Max(simd.F64x2{ x0: other.z; x1: other.w })
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: math.Max(self.x, other.x)
 			y: math.Max(self.y, other.y)
@@ -1115,16 +931,6 @@ def Vec4 {
 
 def Vec4: Add, Sub, Mul, Neg {
 	pub fun Add(self, other: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Add(simd.F64x2{ x0: other.x; x1: other.y })
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Add(simd.F64x2{ x0: other.z; x1: other.w })
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: self.x + other.x
 			y: self.y + other.y
@@ -1134,16 +940,6 @@ def Vec4: Add, Sub, Mul, Neg {
 	}
 
 	pub fun Sub(self, other: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Sub(simd.F64x2{ x0: other.x; x1: other.y })
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Sub(simd.F64x2{ x0: other.z; x1: other.w })
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: self.x - other.x
 			y: self.y - other.y
@@ -1153,16 +949,6 @@ def Vec4: Add, Sub, Mul, Neg {
 	}
 
 	pub fun Mul(self, other: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let lo = simd.F64x2{ x0: self.x; x1: self.y }.Mul(simd.F64x2{ x0: other.x; x1: other.y })
-			let hi = simd.F64x2{ x0: self.z; x1: self.w }.Mul(simd.F64x2{ x0: other.z; x1: other.w })
-			return Vec4{
-				x: lo.x0
-				y: lo.x1
-				z: hi.x0
-				w: hi.x1
-			}
-		}
 		Vec4{
 			x: self.x * other.x
 			y: self.y * other.y
@@ -1698,28 +1484,6 @@ def Mat4 {
 	/// Multiplies homogeneous column vector `v` by `self` (`self * v`).
 
 	pub fun MulVec4(self, v: Vec4) -> Vec4 {
-		if HasSimdF64() {
-			let vx = simd.F64x2.Splat(v.x)
-			let vy = simd.F64x2.Splat(v.y)
-			let vz = simd.F64x2.Splat(v.z)
-			let vw = simd.F64x2.Splat(v.w)
-			let c0Lo = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }
-			let c0Hi = simd.F64x2{ x0: self.m[2]; x1: self.m[3] }
-			let c1Lo = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }
-			let c1Hi = simd.F64x2{ x0: self.m[6]; x1: self.m[7] }
-			let c2Lo = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }
-			let c2Hi = simd.F64x2{ x0: self.m[10]; x1: self.m[11] }
-			let c3Lo = simd.F64x2{ x0: self.m[12]; x1: self.m[13] }
-			let c3Hi = simd.F64x2{ x0: self.m[14]; x1: self.m[15] }
-			let rLo = c0Lo.Fma(vx, c1Lo.Mul(vy)).Add(c2Lo.Fma(vz, c3Lo.Mul(vw)))
-			let rHi = c0Hi.Fma(vx, c1Hi.Mul(vy)).Add(c2Hi.Fma(vz, c3Hi.Mul(vw)))
-			return Vec4{
-				x: rLo.x0
-				y: rLo.x1
-				z: rHi.x0
-				w: rHi.x1
-			}
-		}
 		Vec4{
 			x: self.m[0] * v.x + self.m[4] * v.y + self.m[8] * v.z + self.m[12] * v.w
 			y: self.m[1] * v.x + self.m[5] * v.y + self.m[9] * v.z + self.m[13] * v.w
@@ -1731,28 +1495,6 @@ def Mat4 {
 	/// Transforms a 3D point `(p.x, p.y, p.z, 1.0)` including perspective divide by resulting `w`.
 
 	pub fun TransformPoint3(self, p: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let px = simd.F64x2.Splat(p.x)
-			let py = simd.F64x2.Splat(p.y)
-			let pz = simd.F64x2.Splat(p.z)
-			let c0Lo = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }
-			let c0Hi = simd.F64x2{ x0: self.m[2]; x1: self.m[3] }
-			let c1Lo = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }
-			let c1Hi = simd.F64x2{ x0: self.m[6]; x1: self.m[7] }
-			let c2Lo = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }
-			let c2Hi = simd.F64x2{ x0: self.m[10]; x1: self.m[11] }
-			let c3Lo = simd.F64x2{ x0: self.m[12]; x1: self.m[13] }
-			let c3Hi = simd.F64x2{ x0: self.m[14]; x1: self.m[15] }
-			let rLo = c0Lo.Fma(px, c1Lo.Mul(py)).Add(c2Lo.Fma(pz, c3Lo))
-			let rHi = c0Hi.Fma(px, c1Hi.Mul(py)).Add(c2Hi.Fma(pz, c3Hi))
-			let rw = rHi.x1
-			if math.Abs(rw) > ZERO_LEN_EPS && rw != 1.0 {
-				let invW = 1.0 / rw
-				let sLo = rLo.Mul(simd.F64x2.Splat(invW))
-				return Vec3{ x: sLo.x0; y: sLo.x1; z: rHi.x0 * invW }
-			}
-			return Vec3{ x: rLo.x0; y: rLo.x1; z: rHi.x0 }
-		}
 		let rx = self.m[0] * p.x + self.m[4] * p.y + self.m[8] * p.z + self.m[12]
 		let ry = self.m[1] * p.x + self.m[5] * p.y + self.m[9] * p.z + self.m[13]
 		let rz = self.m[2] * p.x + self.m[6] * p.y + self.m[10] * p.z + self.m[14]
@@ -1767,17 +1509,6 @@ def Mat4 {
 	/// Transforms a 3D direction vector `(d.x, d.y, d.z, 0.0)` ignoring translation and perspective.
 
 	pub fun TransformDir3(self, d: Vec3) -> Vec3 {
-		if HasSimdF64() {
-			let dx = simd.F64x2.Splat(d.x)
-			let dy = simd.F64x2.Splat(d.y)
-			let dz = simd.F64x2.Splat(d.z)
-			let c0Lo = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }
-			let c1Lo = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }
-			let c2Lo = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }
-			let rLo = c0Lo.Fma(dx, c1Lo.Fma(dy, c2Lo.Mul(dz)))
-			let rz = self.m[2] * d.x + self.m[6] * d.y + self.m[10] * d.z
-			return Vec3{ x: rLo.x0; y: rLo.x1; z: rz }
-		}
 		Vec3{
 			x: self.m[0] * d.x + self.m[4] * d.y + self.m[8] * d.z
 			y: self.m[1] * d.x + self.m[5] * d.y + self.m[9] * d.z
@@ -1920,86 +1651,18 @@ def Mat4 {
 
 def Mat4: Add, Sub, Mul {
 	pub fun Add(self, other: Mat4) -> Mat4 {
-		if HasSimdF64() {
-			let r0 = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }.Add(simd.F64x2{ x0: other.m[0]; x1: other.m[1] })
-			let r1 = simd.F64x2{ x0: self.m[2]; x1: self.m[3] }.Add(simd.F64x2{ x0: other.m[2]; x1: other.m[3] })
-			let r2 = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }.Add(simd.F64x2{ x0: other.m[4]; x1: other.m[5] })
-			let r3 = simd.F64x2{ x0: self.m[6]; x1: self.m[7] }.Add(simd.F64x2{ x0: other.m[6]; x1: other.m[7] })
-			let r4 = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }.Add(simd.F64x2{ x0: other.m[8]; x1: other.m[9] })
-			let r5 = simd.F64x2{ x0: self.m[10]; x1: self.m[11] }.Add(simd.F64x2{ x0: other.m[10]; x1: other.m[11] })
-			let r6 = simd.F64x2{ x0: self.m[12]; x1: self.m[13] }.Add(simd.F64x2{ x0: other.m[12]; x1: other.m[13] })
-			let r7 = simd.F64x2{ x0: self.m[14]; x1: self.m[15] }.Add(simd.F64x2{ x0: other.m[14]; x1: other.m[15] })
-			return Mat4{
-				m: [r0.x0, r0.x1, r1.x0, r1.x1, r2.x0, r2.x1, r3.x0, r3.x1, r4.x0, r4.x1, r5.x0, r5.x1, r6.x0, r6.x1, r7.x0, r7.x1]
-			}
-		}
 		Mat4{
 			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8], self.m[9] + other.m[9], self.m[10] + other.m[10], self.m[11] + other.m[11], self.m[12] + other.m[12], self.m[13] + other.m[13], self.m[14] + other.m[14], self.m[15] + other.m[15]]
 		}
 	}
 
 	pub fun Sub(self, other: Mat4) -> Mat4 {
-		if HasSimdF64() {
-			let r0 = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }.Sub(simd.F64x2{ x0: other.m[0]; x1: other.m[1] })
-			let r1 = simd.F64x2{ x0: self.m[2]; x1: self.m[3] }.Sub(simd.F64x2{ x0: other.m[2]; x1: other.m[3] })
-			let r2 = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }.Sub(simd.F64x2{ x0: other.m[4]; x1: other.m[5] })
-			let r3 = simd.F64x2{ x0: self.m[6]; x1: self.m[7] }.Sub(simd.F64x2{ x0: other.m[6]; x1: other.m[7] })
-			let r4 = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }.Sub(simd.F64x2{ x0: other.m[8]; x1: other.m[9] })
-			let r5 = simd.F64x2{ x0: self.m[10]; x1: self.m[11] }.Sub(simd.F64x2{ x0: other.m[10]; x1: other.m[11] })
-			let r6 = simd.F64x2{ x0: self.m[12]; x1: self.m[13] }.Sub(simd.F64x2{ x0: other.m[12]; x1: other.m[13] })
-			let r7 = simd.F64x2{ x0: self.m[14]; x1: self.m[15] }.Sub(simd.F64x2{ x0: other.m[14]; x1: other.m[15] })
-			return Mat4{
-				m: [r0.x0, r0.x1, r1.x0, r1.x1, r2.x0, r2.x1, r3.x0, r3.x1, r4.x0, r4.x1, r5.x0, r5.x1, r6.x0, r6.x1, r7.x0, r7.x1]
-			}
-		}
 		Mat4{
 			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8], self.m[9] - other.m[9], self.m[10] - other.m[10], self.m[11] - other.m[11], self.m[12] - other.m[12], self.m[13] - other.m[13], self.m[14] - other.m[14], self.m[15] - other.m[15]]
 		}
 	}
 
 	pub fun Mul(self, other: Mat4) -> Mat4 {
-		if HasSimdF64() {
-			let c0Lo = simd.F64x2{ x0: self.m[0]; x1: self.m[1] }
-			let c0Hi = simd.F64x2{ x0: self.m[2]; x1: self.m[3] }
-			let c1Lo = simd.F64x2{ x0: self.m[4]; x1: self.m[5] }
-			let c1Hi = simd.F64x2{ x0: self.m[6]; x1: self.m[7] }
-			let c2Lo = simd.F64x2{ x0: self.m[8]; x1: self.m[9] }
-			let c2Hi = simd.F64x2{ x0: self.m[10]; x1: self.m[11] }
-			let c3Lo = simd.F64x2{ x0: self.m[12]; x1: self.m[13] }
-			let c3Hi = simd.F64x2{ x0: self.m[14]; x1: self.m[15] }
-
-			let b00 = simd.F64x2.Splat(other.m[0])
-			let b01 = simd.F64x2.Splat(other.m[1])
-			let b02 = simd.F64x2.Splat(other.m[2])
-			let b03 = simd.F64x2.Splat(other.m[3])
-			let r0Lo = c0Lo.Fma(b00, c1Lo.Mul(b01)).Add(c2Lo.Fma(b02, c3Lo.Mul(b03)))
-			let r0Hi = c0Hi.Fma(b00, c1Hi.Mul(b01)).Add(c2Hi.Fma(b02, c3Hi.Mul(b03)))
-
-			let b10 = simd.F64x2.Splat(other.m[4])
-			let b11 = simd.F64x2.Splat(other.m[5])
-			let b12 = simd.F64x2.Splat(other.m[6])
-			let b13 = simd.F64x2.Splat(other.m[7])
-			let r1Lo = c0Lo.Fma(b10, c1Lo.Mul(b11)).Add(c2Lo.Fma(b12, c3Lo.Mul(b13)))
-			let r1Hi = c0Hi.Fma(b10, c1Hi.Mul(b11)).Add(c2Hi.Fma(b12, c3Hi.Mul(b13)))
-
-			let b20 = simd.F64x2.Splat(other.m[8])
-			let b21 = simd.F64x2.Splat(other.m[9])
-			let b22 = simd.F64x2.Splat(other.m[10])
-			let b23 = simd.F64x2.Splat(other.m[11])
-			let r2Lo = c0Lo.Fma(b20, c1Lo.Mul(b21)).Add(c2Lo.Fma(b22, c3Lo.Mul(b23)))
-			let r2Hi = c0Hi.Fma(b20, c1Hi.Mul(b21)).Add(c2Hi.Fma(b22, c3Hi.Mul(b23)))
-
-			let b30 = simd.F64x2.Splat(other.m[12])
-			let b31 = simd.F64x2.Splat(other.m[13])
-			let b32 = simd.F64x2.Splat(other.m[14])
-			let b33 = simd.F64x2.Splat(other.m[15])
-			let r3Lo = c0Lo.Fma(b30, c1Lo.Mul(b31)).Add(c2Lo.Fma(b32, c3Lo.Mul(b33)))
-			let r3Hi = c0Hi.Fma(b30, c1Hi.Mul(b31)).Add(c2Hi.Fma(b32, c3Hi.Mul(b33)))
-
-			return Mat4{
-				m: [r0Lo.x0, r0Lo.x1, r0Hi.x0, r0Hi.x1, r1Lo.x0, r1Lo.x1, r1Hi.x0, r1Hi.x1, r2Lo.x0, r2Lo.x1, r2Hi.x0, r2Hi.x1, r3Lo.x0, r3Lo.x1, r3Hi.x0, r3Hi.x1]
-			}
-		}
 		Mat4{
 			m: [self.m[0] * other.m[0] + self.m[4] * other.m[1] + self.m[8] * other.m[2] + self.m[12] * other.m[3], self.m[1] * other.m[0] + self.m[5] * other.m[1] + self.m[9] * other.m[2] + self.m[13] * other.m[3], self.m[2] * other.m[0] + self.m[6] * other.m[1] + self.m[10] * other.m[2] + self.m[14] * other.m[3], self.m[3] * other.m[0] + self.m[7] * other.m[1] + self.m[11] * other.m[2] + self.m[15] * other.m[3], self.m[0] * other.m[4] + self.m[4] * other.m[5] + self.m[8] * other.m[6] + self.m[12] * other.m[7], self.m[1] * other.m[4] + self.m[5] * other.m[5] + self.m[9] * other.m[6] + self.m[13] * other.m[7], self.m[2] * other.m[4] + self.m[6] * other.m[5] + self.m[10] * other.m[6] + self.m[14] * other.m[7], self.m[3] * other.m[4] + self.m[7] * other.m[5] + self.m[11] * other.m[6] + self.m[15] * other.m[7], self.m[0] * other.m[8] + self.m[4] * other.m[9] + self.m[8] * other.m[10] + self.m[12] * other.m[11], self.m[1] * other.m[8] + self.m[5] * other.m[9] + self.m[9] * other.m[10] + self.m[13] * other.m[11], self.m[2] * other.m[8] + self.m[6] * other.m[9] + self.m[10] * other.m[10] + self.m[14] * other.m[11], self.m[3] * other.m[8] + self.m[7] * other.m[9] + self.m[11] * other.m[10] + self.m[15] * other.m[11], self.m[0] * other.m[12] + self.m[4] * other.m[13] + self.m[8] * other.m[14] + self.m[12] * other.m[15], self.m[1] * other.m[12] + self.m[5] * other.m[13] + self.m[9] * other.m[14] + self.m[13] * other.m[15], self.m[2] * other.m[12] + self.m[6] * other.m[13] + self.m[10] * other.m[14] + self.m[14] * other.m[15], self.m[3] * other.m[12] + self.m[7] * other.m[13] + self.m[11] * other.m[14] + self.m[15] * other.m[15]]
 		}
