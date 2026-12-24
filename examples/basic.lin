@@ -1,0 +1,7 @@
+import vecmath
+
+pub fun Main() -> I64 {
+	let q = vecmath.Quat.FromEuler(0.3, -0.7, 0.2)
+	Println("q.w=" + q.w.ToString())
+	0
+}

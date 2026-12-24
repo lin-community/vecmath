@@ -1,0 +1,432 @@
+@file:NoGC
+
+import core.math
+
+def Quat {
+	/// Double-precision Hamilton quaternion (`x, y, z` imaginary vector part, `w` real scalar part).
+
+	// ============================================================================
+	// Quat (Hamilton quaternion: x*i + y*j + z*k + w)
+	// ============================================================================
+
+	/// Constructs a `Quat` from `(x, y, z, w)`.
+	pub fun New(x: F64, y: F64, z: F64, w: F64) -> Quat {
+		Quat{
+			x: x
+			y: y
+			z: z
+			w: w
+		}
+	}
+
+	/// Returns the identity rotation quaternion `(0, 0, 0, 1)`.
+
+	pub fun Identity() -> Quat {
+		Quat{
+			x: 0.0
+			y: 0.0
+			z: 0.0
+			w: 1.0
+		}
+	}
+
+	/// Creates a unit rotation quaternion around `axis` by `rad` radians (right-hand rule).
+
+	pub fun FromAxisAngle(axis: Vec3, rad: F64) -> Quat {
+		let n = axis.Normalize()
+		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Quat.Identity() }
+		let half = rad * 0.5
+		let s = math.Sin(half)
+		let c = math.Cos(half)
+		Quat{
+			x: n.x * s
+			y: n.y * s
+			z: n.z * s
+			w: c
+		}
+	}
+
+	/// Creates a unit rotation quaternion from intrinsic YXZ Euler angles:
+	/// `pitch` (around `+X`), `yaw` (around `+Y`), `roll` (around `+Z`), in radians (`qYaw * qPitch * qRoll`).
+
+	pub fun FromEuler(pitch: F64, yaw: F64, roll: F64) -> Quat {
+		let psc = FastSinCos(pitch * 0.5)
+		let ysc = FastSinCos(yaw * 0.5)
+		let rsc = FastSinCos(roll * 0.5)
+		let sp = psc.0
+		let cp = psc.1
+		let sy = ysc.0
+		let cy = ysc.1
+		let sr = rsc.0
+		let cr = rsc.1
+		Quat{
+			x: cy * sp * cr + sy * cp * sr
+			y: sy * cp * cr - cy * sp * sr
+			z: cy * cp * sr - sy * sp * cr
+			w: cy * cp * cr + sy * sp * sr
+		}
+	}
+
+	/// Extracts `(axis, angleRad)` (`angleRad` in `[0, PI]`) from `self`.
+	/// Returns `(Vec3.UnitX(), 0.0)` when `self` represents a zero-angle rotation.
+
+	pub fun ToAxisAngle(self) -> struct(Vec3, F64) {
+		var q = self.Normalize()
+		if q.w < 0.0 {
+			q = -q
+		}
+		let sinHalf = math.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)
+		if sinHalf <= SINGULAR_DET_EPS { return .(Vec3.UnitX(), 0.0) }
+		let angle = 2.0 * math.Atan2(sinHalf, q.w)
+		let inv = 1.0 / sinHalf
+		.(Vec3{ x: q.x * inv; y: q.y * inv; z: q.z * inv }, angle)
+	}
+
+	/// Returns the 4D dot product of two quaternions.
+
+	pub fun Dot(self, other: Quat) -> F64 {
+		self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
+	}
+
+	/// Returns the squared norm `x^2 + y^2 + z^2 + w^2`.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the quaternion norm `sqrt(x^2 + y^2 + z^2 + w^2)` (scale-safe for extreme magnitudes).
+
+	pub fun Len(self) -> F64 {
+		Len4(self.x, self.y, self.z, self.w)
+	}
+
+	/// Normalizes `self` to unit length, returning `Quat.Identity()` if `self` is zero.
+
+	pub fun Normalize(self) -> Quat {
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+			return Quat{
+				x: self.x * inv
+				y: self.y * inv
+				z: self.z * inv
+				w: self.w * inv
+			}
+		}
+		let sx = self.x / m
+		let sy = self.y / m
+		let sz = self.z / m
+		let sw = self.w / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
+		Quat{
+			x: sx * inv
+			y: sy * inv
+			z: sz * inv
+			w: sw * inv
+		}
+	}
+
+	/// Returns the quaternion conjugate `(-x, -y, -z, w)`.
+
+	pub fun Conjugate(self) -> Quat {
+		Quat{
+			x: -self.x
+			y: -self.y
+			z: -self.z
+			w: self.w
+		}
+	}
+
+	/// Returns the multiplicative inverse `Conjugate(self) / LenSq(self)`, or `Quat.Identity()` if zero.
+
+	pub fun Inverse(self) -> Quat {
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let invLenSq = 1.0 / (self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+			return Quat{
+				x: -self.x * invLenSq
+				y: -self.y * invLenSq
+				z: -self.z * invLenSq
+				w: self.w * invLenSq
+			}
+		}
+		let ux = self.x / m
+		let uy = self.y / m
+		let uz = self.z / m
+		let uw = self.w / m
+		let k = 1.0 / (ux * ux + uy * uy + uz * uz + uw * uw) / m
+		Quat{
+			x: -ux * k
+			y: -uy * k
+			z: -uz * k
+			w: uw * k
+		}
+	}
+
+	/// Rotates 3D vector `v` by unit rotation `self` (`q * v * q^-1`).
+
+	pub fun RotateVec3(self, v: Vec3) -> Vec3 {
+		let q = self.Normalize()
+		let ux = q.x
+		let uy = q.y
+		let uz = q.z
+		let tx = TWO * (uy * v.z - uz * v.y)
+		let ty = TWO * (uz * v.x - ux * v.z)
+		let tz = TWO * (ux * v.y - uy * v.x)
+		Vec3{
+			x: v.x + q.w * tx + (uy * tz - uz * ty)
+			y: v.y + q.w * ty + (uz * tx - ux * tz)
+			z: v.z + q.w * tz + (ux * ty - uy * tx)
+		}
+	}
+
+	/// Spherical linear interpolation between `a` and `b` at `t` along the shortest 3D rotation arc.
+	/// Handles antipodal `dot < 0` by negating `b` and falls back to normalized linear interpolation when `dot > 0.9995`.
+
+	pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat {
+		let qa = a.Normalize()
+		var qb = b.Normalize()
+		var dot = qa.Dot(qb)
+		if dot < 0.0 {
+			qb = -qb
+			dot = -dot
+		}
+		if dot > SLERP_LINEAR_DOT {
+			return Quat{
+				x: Lerp(qa.x, qb.x, t)
+				y: Lerp(qa.y, qb.y, t)
+				z: Lerp(qa.z, qb.z, t)
+				w: Lerp(qa.w, qb.w, t)
+			}.Normalize()
+		}
+		let theta = Acos(dot)
+		let sinTheta = math.Sin(theta)
+		let w0 = math.Sin((1.0 - t) * theta) / sinTheta
+		let w1 = math.Sin(t * theta) / sinTheta
+		Quat{
+			x: qa.x * w0 + qb.x * w1
+			y: qa.y * w0 + qb.y * w1
+			z: qa.z * w0 + qb.z * w1
+			w: qa.w * w0 + qb.w * w1
+		}.Normalize()
+	}
+
+	/// Instance convenience wrapper for `Quat.Slerp(self, other, t)`.
+
+	pub fun SlerpTo(self, other: Quat, t: F64) -> Quat {
+		Quat.Slerp(self, other, t)
+	}
+
+	/// Converts `self` to a column-major 3x3 rotation matrix.
+
+	pub fun ToMat3(self) -> Mat3 {
+		let q = self.Normalize()
+		let xx = q.x * q.x
+		let yy = q.y * q.y
+		let zz = q.z * q.z
+		let xy = q.x * q.y
+		let xz = q.x * q.z
+		let yz = q.y * q.z
+		let wx = q.w * q.x
+		let wy = q.w * q.y
+		let wz = q.w * q.z
+		Mat3{
+			m: [1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy)]
+		}
+	}
+
+	/// Converts `self` to a column-major 4x4 homogeneous rotation matrix.
+
+	pub fun ToMat4(self) -> Mat4 {
+		Mat4.FromMat3(self.ToMat3())
+	}
+
+	/// Returns the shortest 3D angular distance in radians (`[0, PI]`) between orientations `self` and `other`.
+
+	pub fun AngleBetween(self, other: Quat) -> F64 {
+		let qa = self.Normalize()
+		var qb = other.Normalize()
+		if qa.Dot(qb) < 0.0 {
+			qb = -qb
+		}
+		let diffLen = math.Sqrt((qa.x - qb.x) * (qa.x - qb.x) + (qa.y - qb.y) * (qa.y - qb.y) + (qa.z - qb.z) * (qa.z - qb.z) + (qa.w - qb.w) * (qa.w - qb.w))
+		let sumLen = math.Sqrt((qa.x + qb.x) * (qa.x + qb.x) + (qa.y + qb.y) * (qa.y + qb.y) + (qa.z + qb.z) * (qa.z + qb.z) + (qa.w + qb.w) * (qa.w + qb.w))
+		4.0 * math.Atan2(diffLen, sumLen)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Quat, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Quat) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+
+	/// Returns `true` if `self` and `other` represent the same 3D rotation (`q ~= other` or `q ~= -other`).
+
+	pub fun SameRotation(self, other: Quat) -> Bool {
+		let qa = self.Normalize()
+		let qb = other.Normalize()
+		qa.ApproxEq(qb) || qa.ApproxEq(-qb)
+	}
+}
+
+def Quat: Mul, Neg {
+	pub fun Mul(self, rhs: Quat) -> Quat {
+		Quat{
+			x: self.w * rhs.x + self.x * rhs.w + self.y * rhs.z - self.z * rhs.y
+			y: self.w * rhs.y - self.x * rhs.z + self.y * rhs.w + self.z * rhs.x
+			z: self.w * rhs.z + self.x * rhs.y - self.y * rhs.x + self.z * rhs.w
+			w: self.w * rhs.w - self.x * rhs.x - self.y * rhs.y - self.z * rhs.z
+		}
+	}
+
+	pub fun Neg(self) -> Quat {
+		Quat{
+			x: -self.x
+			y: -self.y
+			z: -self.z
+			w: -self.w
+		}
+	}
+}
+
+/// Top-level convenience alias for `Quat.Slerp(a, b, t)`.
+pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat {
+	Quat.Slerp(a, b, t)
+}
+
+pub struct Aabb2 {
+	pub min: Vec2
+	pub max: Vec2
+}
+
+def Aabb2 {
+	/// 2D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+
+	// ============================================================================
+	// Aabb2 & Aabb3
+	// ============================================================================
+
+	/// Creates a valid `Aabb2` from two corners (normalizing `min` and `max` component-wise).
+	pub fun New(p1: Vec2, p2: Vec2) -> Aabb2 {
+		Aabb2{ min: p1.Min(p2); max: p1.Max(p2) }
+	}
+
+	/// Creates an `Aabb2` centered at `center` with non-negative `halfExtents`.
+
+	pub fun FromCenterHalfExtents(center: Vec2, halfExtents: Vec2) -> Aabb2 {
+		let he = halfExtents.Abs()
+		Aabb2{ min: center.Sub(he); max: center.Add(he) }
+	}
+
+	/// Returns the center point `(min + max) * 0.5`.
+
+	pub fun Center(self) -> Vec2 {
+		self.min.Add(self.max).Scale(0.5)
+	}
+
+	/// Returns the full extents `max - min`.
+
+	pub fun Size(self) -> Vec2 {
+		self.max.Sub(self.min)
+	}
+
+	/// Returns the half-extents `(max - min) * 0.5`.
+
+	pub fun HalfExtents(self) -> Vec2 {
+		self.Size().Scale(0.5)
+	}
+
+	/// Returns the 2D area `width * height`.
+
+	pub fun Area(self) -> F64 {
+		let s = self.Size()
+		math.Max(0.0, s.x) * math.Max(0.0, s.y)
+	}
+
+	/// Returns `true` if `p` lies inside or on the boundary of `self`.
+
+	pub fun ContainsPoint(self, p: Vec2) -> Bool {
+		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
+	}
+
+	/// Returns `true` if `other` is completely contained within `self`.
+
+	pub fun ContainsAabb(self, other: Aabb2) -> Bool {
+		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y && other.max.y <= self.max.y
+	}
+
+	/// Returns `true` if `self` and `other` overlap (including touching edges/corners).
+
+	pub fun Intersects(self, other: Aabb2) -> Bool {
+		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y && self.max.y >= other.min.y
+	}
+
+	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+
+	pub fun Intersection(self, other: Aabb2) -> ?Aabb2 {
+		if !self.Intersects(other) { return .None }
+		.Some(Aabb2{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
+	}
+
+	/// Returns the smallest `Aabb2` enclosing both `self` and `other`.
+
+	pub fun Union(self, other: Aabb2) -> Aabb2 {
+		Aabb2{ min: self.min.Min(other.min); max: self.max.Max(other.max) }
+	}
+
+	/// Expands (or shrinks if negative, clamped to `Center()`) all sides outward by scalar `margin`.
+
+	pub fun Expand(self, margin: F64) -> Aabb2 {
+		let d = Vec2.Splat(margin)
+		let lo = self.min.Sub(d)
+		let hi = self.max.Add(d)
+		let c = self.Center()
+		Aabb2{
+			min: Vec2{
+				x: if lo.x <= hi.x { lo.x } else { c.x }
+				y: if lo.y <= hi.y { lo.y } else { c.y }
+			}
+			max: Vec2{
+				x: if lo.x <= hi.x { hi.x } else { c.x }
+				y: if lo.y <= hi.y { hi.y } else { c.y }
+			}
+		}
+	}
+
+	/// Expands `self` minimally so that it contains point `p`.
+
+	pub fun IncludePoint(self, p: Vec2) -> Aabb2 {
+		Aabb2{ min: self.min.Min(p); max: self.max.Max(p) }
+	}
+
+	/// Returns the point in `self` closest to `p`.
+
+	pub fun ClosestPoint(self, p: Vec2) -> Vec2 {
+		p.Clamp(self.min, self.max)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `eps`.
+
+	pub fun ApproxEqEps(self, other: Aabb2, eps: F64) -> Bool {
+		self.min.ApproxEqEps(other.min, eps) && self.max.ApproxEqEps(other.max, eps)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `EPSILON`.
+
+	pub fun ApproxEq(self, other: Aabb2) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+pub struct Aabb3 {
+	pub min: Vec3
+	pub max: Vec3
+}

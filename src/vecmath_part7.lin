@@ -1,0 +1,130 @@
+@file:NoGC
+
+import core.math
+
+def Aabb3 {
+	/// 3D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+
+	/// Creates a valid `Aabb3` from two corners (normalizing `min` and `max` component-wise).
+	pub fun New(p1: Vec3, p2: Vec3) -> Aabb3 {
+		Aabb3{ min: p1.Min(p2); max: p1.Max(p2) }
+	}
+
+	/// Creates an `Aabb3` centered at `center` with non-negative `halfExtents`.
+
+	pub fun FromCenterHalfExtents(center: Vec3, halfExtents: Vec3) -> Aabb3 {
+		let he = halfExtents.Abs()
+		Aabb3{ min: center.Sub(he); max: center.Add(he) }
+	}
+
+	/// Returns the center point `(min + max) * 0.5`.
+
+	pub fun Center(self) -> Vec3 {
+		self.min.Add(self.max).Scale(0.5)
+	}
+
+	/// Returns the full extents `max - min`.
+
+	pub fun Size(self) -> Vec3 {
+		self.max.Sub(self.min)
+	}
+
+	/// Returns the half-extents `(max - min) * 0.5`.
+
+	pub fun HalfExtents(self) -> Vec3 {
+		self.Size().Scale(0.5)
+	}
+
+	/// Returns the 3D volume `dx * dy * dz`.
+
+	pub fun Volume(self) -> F64 {
+		let s = self.Size()
+		math.Max(0.0, s.x) * math.Max(0.0, s.y) * math.Max(0.0, s.z)
+	}
+
+	/// Returns the 3D surface area `2 * (dx*dy + dy*dz + dz*dx)`.
+
+	pub fun SurfaceArea(self) -> F64 {
+		let s = self.Size()
+		let dx = math.Max(0.0, s.x)
+		let dy = math.Max(0.0, s.y)
+		let dz = math.Max(0.0, s.z)
+		2.0 * (dx * dy + dy * dz + dz * dx)
+	}
+
+	/// Returns `true` if `p` lies inside or on the boundary of `self`.
+
+	pub fun ContainsPoint(self, p: Vec3) -> Bool {
+		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y && p.z >= self.min.z && p.z <= self.max.z
+	}
+
+	/// Returns `true` if `other` is completely contained within `self`.
+
+	pub fun ContainsAabb(self, other: Aabb3) -> Bool {
+		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y && other.max.y <= self.max.y && other.min.z >= self.min.z && other.max.z <= self.max.z
+	}
+
+	/// Returns `true` if `self` and `other` overlap (including touching faces/edges/corners).
+
+	pub fun Intersects(self, other: Aabb3) -> Bool {
+		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y && self.max.y >= other.min.y && self.min.z <= other.max.z && self.max.z >= other.min.z
+	}
+
+	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+
+	pub fun Intersection(self, other: Aabb3) -> ?Aabb3 {
+		if !self.Intersects(other) { return .None }
+		.Some(Aabb3{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
+	}
+
+	/// Returns the smallest `Aabb3` enclosing both `self` and `other`.
+
+	pub fun Union(self, other: Aabb3) -> Aabb3 {
+		Aabb3{ min: self.min.Min(other.min); max: self.max.Max(other.max) }
+	}
+
+	/// Expands (or shrinks if negative, clamped to `Center()`) all faces outward by scalar `margin`.
+
+	pub fun Expand(self, margin: F64) -> Aabb3 {
+		let d = Vec3.Splat(margin)
+		let lo = self.min.Sub(d)
+		let hi = self.max.Add(d)
+		let c = self.Center()
+		Aabb3{
+			min: Vec3{
+				x: if lo.x <= hi.x { lo.x } else { c.x }
+				y: if lo.y <= hi.y { lo.y } else { c.y }
+				z: if lo.z <= hi.z { lo.z } else { c.z }
+			}
+			max: Vec3{
+				x: if lo.x <= hi.x { hi.x } else { c.x }
+				y: if lo.y <= hi.y { hi.y } else { c.y }
+				z: if lo.z <= hi.z { hi.z } else { c.z }
+			}
+		}
+	}
+
+	/// Expands `self` minimally so that it contains point `p`.
+
+	pub fun IncludePoint(self, p: Vec3) -> Aabb3 {
+		Aabb3{ min: self.min.Min(p); max: self.max.Max(p) }
+	}
+
+	/// Returns the point in `self` closest to `p`.
+
+	pub fun ClosestPoint(self, p: Vec3) -> Vec3 {
+		p.Clamp(self.min, self.max)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `eps`.
+
+	pub fun ApproxEqEps(self, other: Aabb3, eps: F64) -> Bool {
+		self.min.ApproxEqEps(other.min, eps) && self.max.ApproxEqEps(other.max, eps)
+	}
+
+	/// Returns `true` if `min` and `max` match `other` within `EPSILON`.
+
+	pub fun ApproxEq(self, other: Aabb3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}

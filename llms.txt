@@ -1,0 +1,251 @@
+# Lin Programming Language — LLM Reference (lin 0.21.0)
+
+> Auto-generated directly from the compiler's embedded prelude SSOT and source ASTs (`lin doc --format llms`).
+
+## Syntax & Anti-Hallucination Quick Reference
+- **Declarations**: `fun Name(a: I64, b: String) -> I64 { ... }`, `let x = 1` (immutable), `var y = 2` (mutable), `const N = 10`. Visibility: `pub`, `internal`, or private by default. No `fn`, `mut`, `:=`, or mandatory semicolons.
+- **Methods & Traits**: `def Point { pub fun Len(self) -> F64 { ... }; pub fun Move(var self, dx: F64) { ... } }` and `def Point: ToString { ... }` (use `def`, NOT `impl`).
+- **Types & Generics**: `I8/I16/I32/I64/I128/ISize`, `U8/U16/U32/U64/U128/USize`, `F16/F32/F64`, `Bool`, `Char`, `String`, `Unit` (`F16`/`I128`/`U128` are non-FFI-safe across `@Extern`/`@Export`). Generics use brackets: `List[T]`, `Map[K, V]`, `Set[T]`, `?T` (`Option[T]`), `T ! E` (`Result[T, E]`), `^T` (heap ref), `*T` (unsafe raw ptr).
+- **Literals & Strings**: list `[1, 2]`, map `["k": 1]`, empty map `[:]`, struct `Point{ x: 1; y: 2 }` (separate inline fields with `;` or newlines, NOT `,`), byte literal `b'a'`, string interpolation `"hi ${name}"`, multiline indent-stripped `"""..."""` (content begins on next line), and raw strings `#"no "escape""#` / `#"""..."""#`.
+- **Control Flow**: `if cond { ... } else { ... }`, `if let .Some(v) = opt { ... }`, `for x in xs { ... }`, `for cond { ... }` (NO `while` keyword), `match v { .Ok(x) => x; .Err(e) => ... }`, `defer { ... }`.
+- **Error Handling**: `Result[T, E]` is written `T ! E` with `.Ok(v)` / `.Err(e)`. Propagate errors with prefix `try expr` (NOT postfix `?`). Coalesce `?T` with `opt ?? fallback`.
+- **Concurrency**: `let tk = spawn { ... }; tk.Join()`, `Channel[T].New(cap)` (`ch <- v`, `<-ch`), `Mutex[T].New(init)` (`.With[R]((st) => ...)` / `.Get()` / `.Set(v)`).
+- **Attributes & Testing**: `@Test fun TestFoo(t: ^testing.Test)`, `@Bench fun BenchFoo(b: ^testing.Bench)`, `@Derive(.Ord, .ToString)`, `@When(BuildTarget.OS == .Windows)`, `@file:When(...)`, `@Embed("file")`, `@Extern("sym", abi: "c")`.
+- **Machine-Readable CLI**: `lin check --format json`, `lin build --format json`, `lin test --format json`, `lin inspect --format json`, `lin targets --format json`, `lin doc --format llms`, `lin mcp`.
+
+## Module `src`
+Pure-Lin zero-GC 2D/3D/4D vector, column-major 3x3 & 4x4 transformation matrix,
+- `pub const PI: F64`
+- `pub const TAU: F64`
+- `pub const HALF_PI: F64`
+- `pub const EPSILON: F64`
+- `pub const DEG_TO_RAD: F64`
+- `pub const RAD_TO_DEG: F64`
+- `pub fun DegToRad(deg: F64) -> F64` — Archimedes' constant ($\pi$).
+- `pub fun RadToDeg(rad: F64) -> F64` — Converts an angle from radians to degrees.
+- `pub fun Clamp(x: F64, lo: F64, hi: F64) -> F64` — Clamps `x` to the inclusive interval `[lo, hi]`.
+- `pub fun Lerp(a: F64, b: F64, t: F64) -> F64` — Linearly interpolates between `a` and `b` by factor `t`.
+- `pub fun SmoothStep(edge0: F64, edge1: F64, x: F64) -> F64` — Hermite cubic smooth interpolation between `0.0` and `1.0` as `x` moves from `edge0` to `edge1`.
+- `pub fun ApproxEqEps(a: F64, b: F64, eps: F64) -> Bool` — Returns `true` if `|a - b| <= eps`.
+- `pub fun ApproxEq(a: F64, b: F64) -> Bool` — Returns `true` if `|a - b| <= EPSILON`.
+- `pub fun Asin(x: F64) -> F64` — Computes `arcsin(x)` in radians (`[-PI/2, PI/2]`), clamping `x` into `[-1, 1]`.
+- `pub fun Acos(x: F64) -> F64` — Computes `arccos(x)` in radians (`[0, PI]`), clamping `x` into `[-1, 1]`.
+- `pub struct Vec2 { pub x: F64 pub y: F64 }`
+- `pub fun Vec2.New(x: F64, y: F64) -> Vec2` — 2D double-precision vector (`x, y`).
+- `pub fun Vec2.Splat(v: F64) -> Vec2` — Constructs a `Vec2` with both components set to `v`.
+- `pub fun Vec2.Zero() -> Vec2` — Returns `(0, 0)`.
+- `pub fun Vec2.One() -> Vec2` — Returns `(1, 1)`.
+- `pub fun Vec2.UnitX() -> Vec2` — Returns the `+X` unit vector `(1, 0)`.
+- `pub fun Vec2.UnitY() -> Vec2` — Returns the `+Y` unit vector `(0, 1)`.
+- `pub fun Vec2.FromAngle(rad: F64) -> Vec2` — Returns the unit vector `(cos(rad), sin(rad))`.
+- `pub fun Vec2.Scale(self, s: F64) -> Vec2` — Multiplies both components by scalar `s`.
+- `pub fun Vec2.Dot(self, other: Vec2) -> F64` — Returns the dot product `self.x * other.x + self.y * other.y`.
+- `pub fun Vec2.Cross(self, other: Vec2) -> F64` — Returns the 2D scalar cross (wedge) product `self.x * other.y - self.y * other.x`.
+- `pub fun Vec2.Perp(self) -> Vec2` — Returns the 90-degree counter-clockwise perpendicular vector `(-y, x)`.
+- `pub fun Vec2.LenSq(self) -> F64` — Returns the squared Euclidean length.
+- `pub fun Vec2.Len(self) -> F64` — Returns the Euclidean length (scale-safe for extreme magnitudes).
+- `pub fun Vec2.DistanceSq(self, other: Vec2) -> F64` — Returns the squared distance between `self` and `other`.
+- `pub fun Vec2.Distance(self, other: Vec2) -> F64` — Returns the Euclidean distance between `self` and `other`.
+- `pub fun Vec2.Normalize(self) -> Vec2` — Returns a unit-length vector in the direction of `self`, or `Vec2.Zero()` if `self` is zero.
+- `pub fun Vec2.Lerp(self, other: Vec2, t: F64) -> Vec2` — Linearly interpolates between `self` and `other` by factor `t`.
+- `pub fun Vec2.Reflect(self, normal: Vec2) -> Vec2` — Reflects incident vector `self` across unit surface `normal` (`self - 2 * dot(self, normal) * normal`).
+- `pub fun Vec2.Project(self, onto: Vec2) -> Vec2` — Projects `self` orthogonally onto `onto`, returning `Vec2.Zero()` if `onto` is zero.
+- `pub fun Vec2.AngleBetween(self, other: Vec2) -> F64` — Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+- `pub fun Vec2.Rotate(self, rad: F64) -> Vec2` — Rotates `self` counter-clockwise by `rad` radians.
+- `pub fun Vec2.Abs(self) -> Vec2` — Returns component-wise absolute values.
+- `pub fun Vec2.Min(self, other: Vec2) -> Vec2` — Returns component-wise minimum of `self` and `other`.
+- `pub fun Vec2.Max(self, other: Vec2) -> Vec2` — Returns component-wise maximum of `self` and `other`.
+- `pub fun Vec2.Clamp(self, lo: Vec2, hi: Vec2) -> Vec2` — Clamps each component of `self` between `lo` and `hi`.
+- `pub fun Vec2.Extend(self, z: F64) -> Vec3` — Extends `self` to a `Vec3` with the given `z` component.
+- `pub fun Vec2.ApproxEqEps(self, other: Vec2, eps: F64) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `eps`.
+- `pub fun Vec2.ApproxEq(self, other: Vec2) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Vec2.Add(self, other: Vec2) -> Vec2`
+- `pub fun Vec2.Sub(self, other: Vec2) -> Vec2`
+- `pub fun Vec2.Mul(self, other: Vec2) -> Vec2`
+- `pub fun Vec2.Neg(self) -> Vec2`
+- `pub struct Vec3 { pub x: F64 pub y: F64 pub z: F64 }`
+- `pub fun Vec3.New(x: F64, y: F64, z: F64) -> Vec3` — 3D double-precision vector (`x, y, z`).
+- `pub fun Vec3.Splat(v: F64) -> Vec3` — Constructs a `Vec3` with all components set to `v`.
+- `pub fun Vec3.Zero() -> Vec3` — Returns `(0, 0, 0)`.
+- `pub fun Vec3.One() -> Vec3` — Returns `(1, 1, 1)`.
+- `pub fun Vec3.UnitX() -> Vec3` — Returns the `+X` unit vector `(1, 0, 0)`.
+- `pub fun Vec3.UnitY() -> Vec3` — Returns the `+Y` unit vector `(0, 1, 0)`.
+- `pub fun Vec3.UnitZ() -> Vec3` — Returns the `+Z` unit vector `(0, 0, 1)`.
+- `pub fun Vec3.Scale(self, s: F64) -> Vec3` — Multiplies all components by scalar `s`.
+- `pub fun Vec3.Dot(self, other: Vec3) -> F64` — Returns the dot product `self.x * other.x + self.y * other.y + self.z * other.z`.
+- `pub fun Vec3.Cross(self, other: Vec3) -> Vec3` — Returns the right-handed 3D cross product `self x other`.
+- `pub fun Vec3.LenSq(self) -> F64` — Returns the squared Euclidean length.
+- `pub fun Vec3.Len(self) -> F64` — Returns the Euclidean length (scale-safe for extreme magnitudes).
+- `pub fun Vec3.DistanceSq(self, other: Vec3) -> F64` — Returns the squared distance between `self` and `other`.
+- `pub fun Vec3.Distance(self, other: Vec3) -> F64` — Returns the Euclidean distance between `self` and `other`.
+- `pub fun Vec3.Normalize(self) -> Vec3` — Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if `self` is zero.
+- `pub fun Vec3.Lerp(self, other: Vec3, t: F64) -> Vec3` — Linearly interpolates between `self` and `other` by factor `t`.
+- `pub fun Vec3.Reflect(self, normal: Vec3) -> Vec3` — Reflects incident vector `self` across unit surface `normal` (`self - 2 * dot(self, normal) * normal`).
+- `pub fun Vec3.Project(self, onto: Vec3) -> Vec3` — Projects `self` orthogonally onto `onto`, returning `Vec3.Zero()` if `onto` is zero.
+- `pub fun Vec3.AngleBetween(self, other: Vec3) -> F64` — Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+- `pub fun Vec3.Abs(self) -> Vec3` — Returns component-wise absolute values.
+- `pub fun Vec3.Min(self, other: Vec3) -> Vec3` — Returns component-wise minimum of `self` and `other`.
+- `pub fun Vec3.Max(self, other: Vec3) -> Vec3` — Returns component-wise maximum of `self` and `other`.
+- `pub fun Vec3.Clamp(self, lo: Vec3, hi: Vec3) -> Vec3` — Clamps each component of `self` between `lo` and `hi`.
+- `pub fun Vec3.Truncate(self) -> Vec2` — Drops `z` and returns `(x, y)` as `Vec2`.
+- `pub fun Vec3.Extend(self, w: F64) -> Vec4` — Extends `self` to a `Vec4` with the given `w` component.
+- `pub fun Vec3.ApproxEqEps(self, other: Vec3, eps: F64) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `eps`.
+- `pub fun Vec3.ApproxEq(self, other: Vec3) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Vec3.Add(self, other: Vec3) -> Vec3`
+- `pub fun Vec3.Sub(self, other: Vec3) -> Vec3`
+- `pub fun Vec3.Mul(self, other: Vec3) -> Vec3`
+- `pub fun Vec3.Neg(self) -> Vec3`
+- `pub struct Vec4 { pub x: F64 pub y: F64 pub z: F64 pub w: F64 }`
+- `pub fun Vec4.New(x: F64, y: F64, z: F64, w: F64) -> Vec4` — 4D double-precision homogeneous vector (`x, y, z, w`).
+- `pub fun Vec4.FromVec3(v: Vec3, w: F64) -> Vec4` — Constructs a `Vec4` from a `Vec3` and `w`.
+- `pub fun Vec4.Splat(v: F64) -> Vec4` — Constructs a `Vec4` with all components set to `v`.
+- `pub fun Vec4.Zero() -> Vec4` — Returns `(0, 0, 0, 0)`.
+- `pub fun Vec4.One() -> Vec4` — Returns `(1, 1, 1, 1)`.
+- `pub fun Vec4.UnitX() -> Vec4` — Returns the `+X` unit vector `(1, 0, 0, 0)`.
+- `pub fun Vec4.UnitY() -> Vec4` — Returns the `+Y` unit vector `(0, 1, 0, 0)`.
+- `pub fun Vec4.UnitZ() -> Vec4` — Returns the `+Z` unit vector `(0, 0, 1, 0)`.
+- `pub fun Vec4.UnitW() -> Vec4` — Returns the `+W` unit vector `(0, 0, 0, 1)`.
+- `pub fun Vec4.Scale(self, s: F64) -> Vec4` — Multiplies all components by scalar `s`.
+- `pub fun Vec4.Dot(self, other: Vec4) -> F64` — Returns the 4D dot product.
+- `pub fun Vec4.LenSq(self) -> F64` — Returns the squared Euclidean length.
+- `pub fun Vec4.Len(self) -> F64` — Returns the Euclidean length (scale-safe for extreme magnitudes).
+- `pub fun Vec4.DistanceSq(self, other: Vec4) -> F64` — Returns the squared distance between `self` and `other`.
+- `pub fun Vec4.Distance(self, other: Vec4) -> F64` — Returns the Euclidean distance between `self` and `other`.
+- `pub fun Vec4.Normalize(self) -> Vec4` — Returns a unit-length vector in the direction of `self`, or `Vec4.Zero()` if `self` is zero.
+- `pub fun Vec4.Lerp(self, other: Vec4, t: F64) -> Vec4` — Linearly interpolates between `self` and `other` by factor `t`.
+- `pub fun Vec4.Reflect(self, normal: Vec4) -> Vec4` — Reflects incident vector `self` across unit `normal` (`self - 2 * dot(self, normal) * normal`).
+- `pub fun Vec4.Project(self, onto: Vec4) -> Vec4` — Projects `self` orthogonally onto `onto`, returning `Vec4.Zero()` if `onto` is zero.
+- `pub fun Vec4.AngleBetween(self, other: Vec4) -> F64` — Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+- `pub fun Vec4.Abs(self) -> Vec4` — Returns component-wise absolute values.
+- `pub fun Vec4.Min(self, other: Vec4) -> Vec4` — Returns component-wise minimum of `self` and `other`.
+- `pub fun Vec4.Max(self, other: Vec4) -> Vec4` — Returns component-wise maximum of `self` and `other`.
+- `pub fun Vec4.Clamp(self, lo: Vec4, hi: Vec4) -> Vec4` — Clamps each component of `self` between `lo` and `hi`.
+- `pub fun Vec4.Truncate(self) -> Vec3` — Drops `w` and returns `(x, y, z)` as `Vec3`.
+- `pub fun Vec4.PerspectiveDivide(self) -> Vec3` — Divides `(x, y, z)` by `w` when `|w| > 1e-15`, returning a projected 3D point.
+- `pub fun Vec4.ApproxEqEps(self, other: Vec4, eps: F64) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `eps`.
+- `pub fun Vec4.ApproxEq(self, other: Vec4) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Vec4.Add(self, other: Vec4) -> Vec4`
+- `pub fun Vec4.Sub(self, other: Vec4) -> Vec4`
+- `pub fun Vec4.Mul(self, other: Vec4) -> Vec4`
+- `pub fun Vec4.Neg(self) -> Vec4`
+- `pub struct Mat3 { pub m: Array[F64,9] }`
+- `pub fun Mat3.FromArray(m: Array[F64,9]) -> Mat3` — Column-major 3x3 matrix (`Array[F64, 9]`) following OpenGL/GLSL/WebGPU/Godot layout.
+- `pub fun Mat3.FromCols(c0: Vec3, c1: Vec3, c2: Vec3) -> Mat3` — Constructs a `Mat3` from three column vectors.
+- `pub fun Mat3.FromRows(r0: Vec3, r1: Vec3, r2: Vec3) -> Mat3` — Constructs a `Mat3` from three row vectors.
+- `pub fun Mat3.Identity() -> Mat3` — Returns the 3x3 identity matrix.
+- `pub fun Mat3.Zero() -> Mat3` — Returns the 3x3 zero matrix.
+- `pub fun Mat3.Translate(v: Vec2) -> Mat3` — Creates a 2D homogeneous translation matrix placing `(v.x, v.y, 1)` in column 2.
+- `pub fun Mat3.Scale(v: Vec3) -> Mat3` — Creates a 3D diagonal scaling matrix `(v.x, v.y, v.z)`.
+- `pub fun Mat3.Scale2(v: Vec2) -> Mat3` — Creates a 2D homogeneous scaling matrix `(v.x, v.y, 1.0)`.
+- `pub fun Mat3.RotateX(rad: F64) -> Mat3` — Right-handed rotation around the `+X` axis by `rad` radians.
+- `pub fun Mat3.RotateY(rad: F64) -> Mat3` — Right-handed rotation around the `+Y` axis by `rad` radians.
+- `pub fun Mat3.RotateZ(rad: F64) -> Mat3` — Right-handed rotation around the `+Z` axis (also 2D counter-clockwise rotation) by `rad` radians.
+- `pub fun Mat3.RotateAxis(axis: Vec3, rad: F64) -> Mat3` — Right-handed Rodrigues rotation around arbitrary `axis` by `rad` radians.
+- `pub fun Mat3.At(self, row: I64, col: I64) -> F64` — Returns the element at `(row, col)` (`0..2`).
+- `pub fun Mat3.Col(self, col: I64) -> Vec3` — Returns column `col` (`0..2`) as a `Vec3`.
+- `pub fun Mat3.Row(self, row: I64) -> Vec3` — Returns row `row` (`0..2`) as a `Vec3`.
+- `pub fun Mat3.MulVec3(self, v: Vec3) -> Vec3` — Multiplies column vector `v` by `self` (`self * v`).
+- `pub fun Mat3.TransformPoint2(self, p: Vec2) -> Vec2` — Transforms a 2D point `(p.x, p.y, 1.0)` with homogeneous divide.
+- `pub fun Mat3.TransformDir2(self, d: Vec2) -> Vec2` — Transforms a 2D direction `(d.x, d.y, 0.0)` ignoring translation.
+- `pub fun Mat3.Transpose(self) -> Mat3` — Returns the transpose of `self`.
+- `pub fun Mat3.Determinant(self) -> F64` — Returns the determinant of `self`.
+- `pub fun Mat3.Inverse(self) -> Option[Mat3]` — Computes the inverse of `self`, returning `.None` if `self` is singular.
+- `pub fun Mat3.ApproxEqEps(self, other: Mat3, eps: F64) -> Bool` — Returns `true` if all 9 entries of `self` and `other` differ by at most `eps`.
+- `pub fun Mat3.ApproxEq(self, other: Mat3) -> Bool` — Returns `true` if all 9 entries of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Mat3.Add(self, other: Mat3) -> Mat3`
+- `pub fun Mat3.Sub(self, other: Mat3) -> Mat3`
+- `pub fun Mat3.Mul(self, other: Mat3) -> Mat3`
+- `pub struct Mat4 { pub m: Array[F64,16] }`
+- `pub fun Mat4.FromArray(m: Array[F64,16]) -> Mat4` — Column-major 4x4 transformation matrix (`Array[F64, 16]`) following OpenGL/GLSL/WebGPU/Godot layout.
+- `pub fun Mat4.FromCols(c0: Vec4, c1: Vec4, c2: Vec4, c3: Vec4) -> Mat4` — Constructs a `Mat4` from four column vectors.
+- `pub fun Mat4.FromRows(r0: Vec4, r1: Vec4, r2: Vec4, r3: Vec4) -> Mat4` — Constructs a `Mat4` from four row vectors.
+- `pub fun Mat4.FromMat3(m3: Mat3) -> Mat4` — Embeds a 3x3 linear matrix into the upper-left block of a 4x4 homogeneous matrix.
+- `pub fun Mat4.Identity() -> Mat4` — Returns the 4x4 identity matrix.
+- `pub fun Mat4.Zero() -> Mat4` — Returns the 4x4 zero matrix.
+- `pub fun Mat4.Translate(v: Vec3) -> Mat4` — Creates a 3D translation matrix placing `(v.x, v.y, v.z, 1)` in column 3 (`m[12..16]`).
+- `pub fun Mat4.Scale(v: Vec3) -> Mat4` — Creates a 3D non-uniform scaling matrix `(v.x, v.y, v.z, 1)`.
+- `pub fun Mat4.RotateX(rad: F64) -> Mat4` — Right-handed rotation around the `+X` axis by `rad` radians.
+- `pub fun Mat4.RotateY(rad: F64) -> Mat4` — Right-handed rotation around the `+Y` axis by `rad` radians.
+- `pub fun Mat4.RotateZ(rad: F64) -> Mat4` — Right-handed rotation around the `+Z` axis by `rad` radians.
+- `pub fun Mat4.RotateAxis(axis: Vec3, rad: F64) -> Mat4` — Right-handed Rodrigues rotation around arbitrary `axis` by `rad` radians.
+- `pub fun Mat4.FromTRS(translation: Vec3, rotation: Quat, scale: Vec3) -> Mat4` — Composes a `Translate(translation) * rotation.ToMat4() * Scale(scale)` model matrix.
+- `pub fun Mat4.Perspective(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4` — Right-handed symmetric perspective projection matrix (`-Z` forward, OpenGL NDC `z` in `[-1, 1]`).
+- `pub fun Mat4.PerspectiveZO(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4` — Right-handed symmetric perspective projection matrix (`-Z` forward, WebGPU/Vulkan NDC `z` in `[0, 1]`).
+- `pub fun Mat4.Orthographic(left: F64, right: F64, bottom: F64, top: F64, zNear: F64, zFar: F64) -> Mat4` — Right-handed orthographic projection matrix (`-Z` forward, OpenGL NDC `x, y, z` in `[-1, 1]`).
+- `pub fun Mat4.LookAt(eye: Vec3, target: Vec3, up: Vec3) -> Mat4` — Right-handed camera view matrix looking from `eye` toward `target` with world `up` (`-Z` view forward).
+- `pub fun Mat4.ExtractMat3(self) -> Mat3` — Extracts the upper-left 3x3 linear sub-matrix of `self`.
+- `pub fun Mat4.NormalMatrix(self) -> Option[Mat3]` — Computes the 3x3 normal transformation matrix (`Transpose(Inverse(ExtractMat3(self)))`), or `.None` if singular.
+- `pub fun Mat4.At(self, row: I64, col: I64) -> F64` — Returns the element at `(row, col)` (`0..3`).
+- `pub fun Mat4.Col(self, col: I64) -> Vec4` — Returns column `col` (`0..3`) as a `Vec4`.
+- `pub fun Mat4.Row(self, row: I64) -> Vec4` — Returns row `row` (`0..3`) as a `Vec4`.
+- `pub fun Mat4.MulVec4(self, v: Vec4) -> Vec4` — Multiplies homogeneous column vector `v` by `self` (`self * v`).
+- `pub fun Mat4.TransformPoint3(self, p: Vec3) -> Vec3` — Transforms a 3D point `(p.x, p.y, p.z, 1.0)` including perspective divide by resulting `w`.
+- `pub fun Mat4.TransformDir3(self, d: Vec3) -> Vec3` — Transforms a 3D direction vector `(d.x, d.y, d.z, 0.0)` ignoring translation and perspective.
+- `pub fun Mat4.Transpose(self) -> Mat4` — Returns the transpose of `self`.
+- `pub fun Mat4.Determinant(self) -> F64` — Returns the determinant of `self` via 2x2 sub-determinant Laplace expansion.
+- `pub fun Mat4.Inverse(self) -> Option[Mat4]` — Computes the inverse of `self`, returning `.None` if `self` is singular.
+- `pub fun Mat4.ApproxEqEps(self, other: Mat4, eps: F64) -> Bool` — Returns `true` if all 16 entries of `self` and `other` differ by at most `eps`.
+- `pub fun Mat4.ApproxEq(self, other: Mat4) -> Bool` — Returns `true` if all 16 entries of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Mat4.Add(self, other: Mat4) -> Mat4`
+- `pub fun Mat4.Sub(self, other: Mat4) -> Mat4`
+- `pub fun Mat4.Mul(self, other: Mat4) -> Mat4`
+- `pub struct Quat { pub x: F64 pub y: F64 pub z: F64 pub w: F64 }`
+- `pub fun Quat.New(x: F64, y: F64, z: F64, w: F64) -> Quat` — Double-precision Hamilton quaternion (`x, y, z` imaginary vector part, `w` real scalar part).
+- `pub fun Quat.Identity() -> Quat` — Returns the identity rotation quaternion `(0, 0, 0, 1)`.
+- `pub fun Quat.FromAxisAngle(axis: Vec3, rad: F64) -> Quat` — Creates a unit rotation quaternion around `axis` by `rad` radians (right-hand rule).
+- `pub fun Quat.FromEuler(pitch: F64, yaw: F64, roll: F64) -> Quat` — Creates a unit rotation quaternion from intrinsic YXZ Euler angles:
+- `pub fun Quat.ToAxisAngle(self) -> AnonPos(Vec3,F64)` — Extracts `(axis, angleRad)` (`angleRad` in `[0, PI]`) from `self`.
+- `pub fun Quat.Dot(self, other: Quat) -> F64` — Returns the 4D dot product of two quaternions.
+- `pub fun Quat.LenSq(self) -> F64` — Returns the squared norm `x^2 + y^2 + z^2 + w^2`.
+- `pub fun Quat.Len(self) -> F64` — Returns the quaternion norm `sqrt(x^2 + y^2 + z^2 + w^2)` (scale-safe for extreme magnitudes).
+- `pub fun Quat.Normalize(self) -> Quat` — Normalizes `self` to unit length, returning `Quat.Identity()` if `self` is zero.
+- `pub fun Quat.Conjugate(self) -> Quat` — Returns the quaternion conjugate `(-x, -y, -z, w)`.
+- `pub fun Quat.Inverse(self) -> Quat` — Returns the multiplicative inverse `Conjugate(self) / LenSq(self)`, or `Quat.Identity()` if zero.
+- `pub fun Quat.RotateVec3(self, v: Vec3) -> Vec3` — Rotates 3D vector `v` by unit rotation `self` (`q * v * q^-1`).
+- `pub fun Quat.Slerp(a: Quat, b: Quat, t: F64) -> Quat` — Spherical linear interpolation between `a` and `b` at `t` along the shortest 3D rotation arc.
+- `pub fun Quat.SlerpTo(self, other: Quat, t: F64) -> Quat` — Instance convenience wrapper for `Quat.Slerp(self, other, t)`.
+- `pub fun Quat.ToMat3(self) -> Mat3` — Converts `self` to a column-major 3x3 rotation matrix.
+- `pub fun Quat.ToMat4(self) -> Mat4` — Converts `self` to a column-major 4x4 homogeneous rotation matrix.
+- `pub fun Quat.AngleBetween(self, other: Quat) -> F64` — Returns the shortest 3D angular distance in radians (`[0, PI]`) between orientations `self` and `other`.
+- `pub fun Quat.ApproxEqEps(self, other: Quat, eps: F64) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `eps`.
+- `pub fun Quat.ApproxEq(self, other: Quat) -> Bool` — Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+- `pub fun Quat.SameRotation(self, other: Quat) -> Bool` — Returns `true` if `self` and `other` represent the same 3D rotation (`q ~= other` or `q ~= -other`).
+- `pub fun Quat.Mul(self, rhs: Quat) -> Quat`
+- `pub fun Quat.Neg(self) -> Quat`
+- `pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat` — Top-level convenience alias for `Quat.Slerp(a, b, t)`.
+- `pub struct Aabb2 { pub min: Vec2 pub max: Vec2 }`
+- `pub fun Aabb2.New(p1: Vec2, p2: Vec2) -> Aabb2` — 2D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+- `pub fun Aabb2.FromCenterHalfExtents(center: Vec2, halfExtents: Vec2) -> Aabb2` — Creates an `Aabb2` centered at `center` with non-negative `halfExtents`.
+- `pub fun Aabb2.Center(self) -> Vec2` — Returns the center point `(min + max) * 0.5`.
+- `pub fun Aabb2.Size(self) -> Vec2` — Returns the full extents `max - min`.
+- `pub fun Aabb2.HalfExtents(self) -> Vec2` — Returns the half-extents `(max - min) * 0.5`.
+- `pub fun Aabb2.Area(self) -> F64` — Returns the 2D area `width * height`.
+- `pub fun Aabb2.ContainsPoint(self, p: Vec2) -> Bool` — Returns `true` if `p` lies inside or on the boundary of `self`.
+- `pub fun Aabb2.ContainsAabb(self, other: Aabb2) -> Bool` — Returns `true` if `other` is completely contained within `self`.
+- `pub fun Aabb2.Intersects(self, other: Aabb2) -> Bool` — Returns `true` if `self` and `other` overlap (including touching edges/corners).
+- `pub fun Aabb2.Intersection(self, other: Aabb2) -> Option[Aabb2]` — Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+- `pub fun Aabb2.Union(self, other: Aabb2) -> Aabb2` — Returns the smallest `Aabb2` enclosing both `self` and `other`.
+- `pub fun Aabb2.Expand(self, margin: F64) -> Aabb2` — Expands (or shrinks if negative, clamped to `Center()`) all sides outward by scalar `margin`.
+- `pub fun Aabb2.IncludePoint(self, p: Vec2) -> Aabb2` — Expands `self` minimally so that it contains point `p`.
+- `pub fun Aabb2.ClosestPoint(self, p: Vec2) -> Vec2` — Returns the point in `self` closest to `p`.
+- `pub fun Aabb2.ApproxEqEps(self, other: Aabb2, eps: F64) -> Bool` — Returns `true` if `min` and `max` match `other` within `eps`.
+- `pub fun Aabb2.ApproxEq(self, other: Aabb2) -> Bool` — Returns `true` if `min` and `max` match `other` within `EPSILON`.
+- `pub struct Aabb3 { pub min: Vec3 pub max: Vec3 }`
+- `pub fun Aabb3.New(p1: Vec3, p2: Vec3) -> Aabb3` — 3D axis-aligned bounding box defined by inclusive `min` and `max` corners.
+- `pub fun Aabb3.FromCenterHalfExtents(center: Vec3, halfExtents: Vec3) -> Aabb3` — Creates an `Aabb3` centered at `center` with non-negative `halfExtents`.
+- `pub fun Aabb3.Center(self) -> Vec3` — Returns the center point `(min + max) * 0.5`.
+- `pub fun Aabb3.Size(self) -> Vec3` — Returns the full extents `max - min`.
+- `pub fun Aabb3.HalfExtents(self) -> Vec3` — Returns the half-extents `(max - min) * 0.5`.
+- `pub fun Aabb3.Volume(self) -> F64` — Returns the 3D volume `dx * dy * dz`.
+- `pub fun Aabb3.SurfaceArea(self) -> F64` — Returns the 3D surface area `2 * (dx*dy + dy*dz + dz*dx)`.
+- `pub fun Aabb3.ContainsPoint(self, p: Vec3) -> Bool` — Returns `true` if `p` lies inside or on the boundary of `self`.
+- `pub fun Aabb3.ContainsAabb(self, other: Aabb3) -> Bool` — Returns `true` if `other` is completely contained within `self`.
+- `pub fun Aabb3.Intersects(self, other: Aabb3) -> Bool` — Returns `true` if `self` and `other` overlap (including touching faces/edges/corners).
+- `pub fun Aabb3.Intersection(self, other: Aabb3) -> Option[Aabb3]` — Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
+- `pub fun Aabb3.Union(self, other: Aabb3) -> Aabb3` — Returns the smallest `Aabb3` enclosing both `self` and `other`.
+- `pub fun Aabb3.Expand(self, margin: F64) -> Aabb3` — Expands (or shrinks if negative, clamped to `Center()`) all faces outward by scalar `margin`.
+- `pub fun Aabb3.IncludePoint(self, p: Vec3) -> Aabb3` — Expands `self` minimally so that it contains point `p`.
+- `pub fun Aabb3.ClosestPoint(self, p: Vec3) -> Vec3` — Returns the point in `self` closest to `p`.
+- `pub fun Aabb3.ApproxEqEps(self, other: Aabb3, eps: F64) -> Bool` — Returns `true` if `min` and `max` match `other` within `eps`.
+- `pub fun Aabb3.ApproxEq(self, other: Aabb3) -> Bool` — Returns `true` if `min` and `max` match `other` within `EPSILON`.
+

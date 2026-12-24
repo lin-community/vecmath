@@ -1,0 +1,292 @@
+@file:NoGC
+
+import core.math
+
+def Mat3 {
+	/// Column-major 3x3 matrix (`Array[F64, 9]`) following OpenGL/GLSL/WebGPU/Godot layout.
+	///
+	/// Element `(row, col)` (`0..2`) resides at `m[col * 3 + row]`:
+	/// - Column 0: `m[0..3]`
+	/// - Column 1: `m[3..6]`
+	/// - Column 2: `m[6..9]` (2D homogeneous translation `(tx, ty, 1)`)
+
+	// ============================================================================
+	// Mat3 (Column-major 3x3 matrix: m[col * 3 + row])
+	// ============================================================================
+
+	/// Constructs a `Mat3` directly from a column-major 9-element array.
+	pub fun FromArray(m: Array[F64, 9]) -> Mat3 {
+		Mat3{ m: m }
+	}
+
+	/// Constructs a `Mat3` from three column vectors.
+
+	pub fun FromCols(c0: Vec3, c1: Vec3, c2: Vec3) -> Mat3 {
+		Mat3{ m: [c0.x, c0.y, c0.z, c1.x, c1.y, c1.z, c2.x, c2.y, c2.z] }
+	}
+
+	/// Constructs a `Mat3` from three row vectors.
+
+	pub fun FromRows(r0: Vec3, r1: Vec3, r2: Vec3) -> Mat3 {
+		Mat3{ m: [r0.x, r1.x, r2.x, r0.y, r1.y, r2.y, r0.z, r1.z, r2.z] }
+	}
+
+	/// Returns the 3x3 identity matrix.
+
+	pub fun Identity() -> Mat3 {
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] }
+	}
+
+	/// Returns the 3x3 zero matrix.
+
+	pub fun Zero() -> Mat3 {
+		Mat3{ m: Array.Zero() }
+	}
+
+	/// Creates a 2D homogeneous translation matrix placing `(v.x, v.y, 1)` in column 2.
+
+	pub fun Translate(v: Vec2) -> Mat3 {
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, v.x, v.y, 1.0] }
+	}
+
+	/// Creates a 3D diagonal scaling matrix `(v.x, v.y, v.z)`.
+
+	pub fun Scale(v: Vec3) -> Mat3 {
+		Mat3{ m: [v.x, 0.0, 0.0, 0.0, v.y, 0.0, 0.0, 0.0, v.z] }
+	}
+
+	/// Creates a 2D homogeneous scaling matrix `(v.x, v.y, 1.0)`.
+
+	pub fun Scale2(v: Vec2) -> Mat3 {
+		Mat3.Scale(Vec3{ x: v.x; y: v.y; z: 1.0 })
+	}
+
+	/// Right-handed rotation around the `+X` axis by `rad` radians.
+
+	pub fun RotateX(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c] }
+	}
+
+	/// Right-handed rotation around the `+Y` axis by `rad` radians.
+
+	pub fun RotateY(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c] }
+	}
+
+	/// Right-handed rotation around the `+Z` axis (also 2D counter-clockwise rotation) by `rad` radians.
+
+	pub fun RotateZ(rad: F64) -> Mat3 {
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		Mat3{ m: [c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0] }
+	}
+
+	/// Right-handed Rodrigues rotation around arbitrary `axis` by `rad` radians.
+
+	pub fun RotateAxis(axis: Vec3, rad: F64) -> Mat3 {
+		let n = axis.Normalize()
+		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Mat3.Identity() }
+		let c = math.Cos(rad)
+		let s = math.Sin(rad)
+		let t = 1.0 - c
+		let x = n.x
+		let y = n.y
+		let z = n.z
+		Mat3{
+			m: [t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z, t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x, t * z * z + c]
+		}
+	}
+
+	/// Returns the element at `(row, col)` (`0..2`).
+
+	pub fun At(self, row: I64, col: I64) -> F64 {
+		self.m[col * 3 + row]
+	}
+
+	/// Returns column `col` (`0..2`) as a `Vec3`.
+
+	pub fun Col(self, col: I64) -> Vec3 {
+		let base = col * 3
+		Vec3{ x: self.m[base]; y: self.m[base + 1]; z: self.m[base + 2] }
+	}
+
+	/// Returns row `row` (`0..2`) as a `Vec3`.
+
+	pub fun Row(self, row: I64) -> Vec3 {
+		Vec3{ x: self.m[row]; y: self.m[3 + row]; z: self.m[6 + row] }
+	}
+
+	/// Multiplies column vector `v` by `self` (`self * v`).
+
+	pub fun MulVec3(self, v: Vec3) -> Vec3 {
+		Vec3{
+			x: self.m[0] * v.x + self.m[3] * v.y + self.m[6] * v.z
+			y: self.m[1] * v.x + self.m[4] * v.y + self.m[7] * v.z
+			z: self.m[2] * v.x + self.m[5] * v.y + self.m[8] * v.z
+		}
+	}
+
+	/// Transforms a 2D point `(p.x, p.y, 1.0)` with homogeneous divide.
+
+	pub fun TransformPoint2(self, p: Vec2) -> Vec2 {
+		let rx = self.m[0] * p.x + self.m[3] * p.y + self.m[6]
+		let ry = self.m[1] * p.x + self.m[4] * p.y + self.m[7]
+		let rw = self.m[2] * p.x + self.m[5] * p.y + self.m[8]
+		if math.Abs(rw) > ZERO_LEN_EPS && rw != 1.0 {
+			let invW = 1.0 / rw
+			return Vec2{ x: rx * invW; y: ry * invW }
+		}
+		Vec2{ x: rx; y: ry }
+	}
+
+	/// Transforms a 2D direction `(d.x, d.y, 0.0)` ignoring translation.
+
+	pub fun TransformDir2(self, d: Vec2) -> Vec2 {
+		Vec2{
+			x: self.m[0] * d.x + self.m[3] * d.y
+			y: self.m[1] * d.x + self.m[4] * d.y
+		}
+	}
+
+	/// Returns the transpose of `self`.
+
+	pub fun Transpose(self) -> Mat3 {
+		Mat3{
+			m: [self.m[0], self.m[3], self.m[6], self.m[1], self.m[4], self.m[7], self.m[2], self.m[5], self.m[8]]
+		}
+	}
+
+	/// Returns the determinant of `self`.
+
+	pub fun Determinant(self) -> F64 {
+		let m00 = self.m[0]
+		let m10 = self.m[1]
+		let m20 = self.m[2]
+		let m01 = self.m[3]
+		let m11 = self.m[4]
+		let m21 = self.m[5]
+		let m02 = self.m[6]
+		let m12 = self.m[7]
+		let m22 = self.m[8]
+
+		let c00 = m11 * m22 - m21 * m12
+		let c10 = m21 * m02 - m01 * m22
+		let c20 = m01 * m12 - m11 * m02
+		m00 * c00 + m10 * c10 + m20 * c20
+	}
+
+	/// Computes the inverse of `self`, returning `.None` if `self` is singular.
+	///
+	/// Singularity is tested relative to the largest entry magnitude, so the
+	/// result is invariant under uniform scaling of the matrix.
+
+	pub fun Inverse(self) -> ?Mat3 {
+		let m00 = self.m[0]
+		let m10 = self.m[1]
+		let m20 = self.m[2]
+		let m01 = self.m[3]
+		let m11 = self.m[4]
+		let m21 = self.m[5]
+		let m02 = self.m[6]
+		let m12 = self.m[7]
+		let m22 = self.m[8]
+
+		let a0 = math.Abs(m00)
+		let a1 = math.Abs(m10)
+		let a2 = math.Abs(m20)
+		let a3 = math.Abs(m01)
+		let a4 = math.Abs(m11)
+		let a5 = math.Abs(m21)
+		let a6 = math.Abs(m02)
+		let a7 = math.Abs(m12)
+		let a8 = math.Abs(m22)
+		let scale = math.Max(math.Max(math.Max(a0, a1), math.Max(a2, a3)), math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8)))
+		if scale == 0.0 { return .None }
+		let invScale = 1.0 / scale
+
+		let n00 = m00 * invScale
+		let n10 = m10 * invScale
+		let n20 = m20 * invScale
+		let n01 = m01 * invScale
+		let n11 = m11 * invScale
+		let n21 = m21 * invScale
+		let n02 = m02 * invScale
+		let n12 = m12 * invScale
+		let n22 = m22 * invScale
+
+		let c00 = n11 * n22 - n21 * n12
+		let c10 = n21 * n02 - n01 * n22
+		let c20 = n01 * n12 - n11 * n02
+		let det = n00 * c00 + n10 * c10 + n20 * c20
+		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
+		let outScale = invScale / det
+		let c01 = n20 * n12 - n10 * n22
+		let c11 = n00 * n22 - n20 * n02
+		let c21 = n10 * n02 - n00 * n12
+		let c02 = n10 * n21 - n20 * n11
+		let c12 = n20 * n01 - n00 * n21
+		let c22 = n00 * n11 - n10 * n01
+
+		.Some(Mat3{
+			m: [c00 * outScale, c01 * outScale, c02 * outScale, c10 * outScale, c11 * outScale, c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale]
+		})
+	}
+
+	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Mat3, eps: F64) -> Bool {
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) && ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) && ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) && ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) && ApproxEqEps(self.m[8], other.m[8], eps)
+	}
+
+	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Mat3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Mat3: Add, Sub, Mul {
+	pub fun Add(self, other: Mat3) -> Mat3 {
+		Mat3{
+			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8]]
+		}
+	}
+
+	pub fun Sub(self, other: Mat3) -> Mat3 {
+		Mat3{
+			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8]]
+		}
+	}
+
+	pub fun Mul(self, other: Mat3) -> Mat3 {
+		let s0 = self.m[0]
+		let s1 = self.m[1]
+		let s2 = self.m[2]
+		let s3 = self.m[3]
+		let s4 = self.m[4]
+		let s5 = self.m[5]
+		let s6 = self.m[6]
+		let s7 = self.m[7]
+		let s8 = self.m[8]
+		let o0 = other.m[0]
+		let o1 = other.m[1]
+		let o2 = other.m[2]
+		let o3 = other.m[3]
+		let o4 = other.m[4]
+		let o5 = other.m[5]
+		let o6 = other.m[6]
+		let o7 = other.m[7]
+		let o8 = other.m[8]
+		Mat3{
+			m: [s0 * o0 + s3 * o1 + s6 * o2, s1 * o0 + s4 * o1 + s7 * o2, s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5, s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5, s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8, s2 * o6 + s5 * o7 + s8 * o8]
+		}
+	}
+}
+
+pub struct Mat4 {
+	pub m: Array[F64, 16]
+}

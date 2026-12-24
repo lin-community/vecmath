@@ -1,0 +1,262 @@
+@file:NoGC
+
+import core.math
+
+def Vec3 {
+	/// 3D double-precision vector (`x, y, z`).
+
+	// ============================================================================
+	// Vec3
+	// ============================================================================
+
+	/// Constructs a `Vec3` from `(x, y, z)`.
+	pub fun New(x: F64, y: F64, z: F64) -> Vec3 {
+		Vec3{ x: x; y: y; z: z }
+	}
+
+	/// Constructs a `Vec3` with all components set to `v`.
+
+	pub fun Splat(v: F64) -> Vec3 {
+		Vec3{ x: v; y: v; z: v }
+	}
+
+	/// Returns `(0, 0, 0)`.
+
+	pub fun Zero() -> Vec3 {
+		Vec3{ x: 0.0; y: 0.0; z: 0.0 }
+	}
+
+	/// Returns `(1, 1, 1)`.
+
+	pub fun One() -> Vec3 {
+		Vec3{ x: 1.0; y: 1.0; z: 1.0 }
+	}
+
+	/// Returns the `+X` unit vector `(1, 0, 0)`.
+
+	pub fun UnitX() -> Vec3 {
+		Vec3{ x: 1.0; y: 0.0; z: 0.0 }
+	}
+
+	/// Returns the `+Y` unit vector `(0, 1, 0)`.
+
+	pub fun UnitY() -> Vec3 {
+		Vec3{ x: 0.0; y: 1.0; z: 0.0 }
+	}
+
+	/// Returns the `+Z` unit vector `(0, 0, 1)`.
+
+	pub fun UnitZ() -> Vec3 {
+		Vec3{ x: 0.0; y: 0.0; z: 1.0 }
+	}
+
+	/// Multiplies all components by scalar `s`.
+
+	pub fun Scale(self, s: F64) -> Vec3 {
+		Vec3{ x: self.x * s; y: self.y * s; z: self.z * s }
+	}
+
+	/// Returns the dot product `self.x * other.x + self.y * other.y + self.z * other.z`.
+
+	pub fun Dot(self, other: Vec3) -> F64 {
+		self.x * other.x + self.y * other.y + self.z * other.z
+	}
+
+	/// Returns the right-handed 3D cross product `self x other`.
+
+	pub fun Cross(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: self.y * other.z - self.z * other.y
+			y: self.z * other.x - self.x * other.z
+			z: self.x * other.y - self.y * other.x
+		}
+	}
+
+	/// Returns the squared Euclidean length.
+
+	pub fun LenSq(self) -> F64 {
+		self.Dot(self)
+	}
+
+	/// Returns the Euclidean length (scale-safe for extreme magnitudes).
+
+	pub fun Len(self) -> F64 {
+		Len3(self.x, self.y, self.z)
+	}
+
+	/// Returns the squared distance between `self` and `other`.
+
+	pub fun DistanceSq(self, other: Vec3) -> F64 {
+		self.Sub(other).LenSq()
+	}
+
+	/// Returns the Euclidean distance between `self` and `other`.
+
+	pub fun Distance(self, other: Vec3) -> F64 {
+		self.Sub(other).Len()
+	}
+
+	/// Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if `self` is zero.
+
+	pub fun Normalize(self) -> Vec3 {
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		if m >= SAFE_MIN && m <= SAFE_MAX {
+			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
+			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
+		}
+		let sx = self.x / m
+		let sy = self.y / m
+		let sz = self.z / m
+		let inv = 1.0 / math.Sqrt(sx * sx + sy * sy + sz * sz)
+		Vec3{ x: sx * inv; y: sy * inv; z: sz * inv }
+	}
+
+	/// Linearly interpolates between `self` and `other` by factor `t`.
+
+	pub fun Lerp(self, other: Vec3, t: F64) -> Vec3 {
+		Vec3{
+			x: Lerp(self.x, other.x, t)
+			y: Lerp(self.y, other.y, t)
+			z: Lerp(self.z, other.z, t)
+		}
+	}
+
+	/// Reflects incident vector `self` across unit surface `normal` (`self - 2 * dot(self, normal) * normal`).
+
+	pub fun Reflect(self, normal: Vec3) -> Vec3 {
+		self.Sub(normal.Scale(2.0 * self.Dot(normal)))
+	}
+
+	/// Projects `self` orthogonally onto `onto`, returning `Vec3.Zero()` if `onto` is zero.
+
+	pub fun Project(self, onto: Vec3) -> Vec3 {
+		let m = math.Max(math.Max(math.Abs(onto.x), math.Abs(onto.y)), math.Abs(onto.z))
+		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		let ux = onto.x / m
+		let uy = onto.y / m
+		let uz = onto.z / m
+		let uLenSq = ux * ux + uy * uy + uz * uz
+		let sm = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		if !(sm > 0.0) || sm > F64_MAX { return Vec3.Zero() }
+		let scale = sm * ((self.x / sm * ux + self.y / sm * uy + self.z / sm * uz) / uLenSq)
+		Vec3{ x: ux * scale; y: uy * scale; z: uz * scale }
+	}
+
+	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
+
+	pub fun AngleBetween(self, other: Vec3) -> F64 {
+		let ma = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
+		let mb = math.Max(math.Max(math.Abs(other.x), math.Abs(other.y)), math.Abs(other.z))
+		if !(ma > 0.0) || ma > F64_MAX || !(mb > 0.0) || mb > F64_MAX { return 0.0 }
+		var ax = self.x
+		var ay = self.y
+		var az = self.z
+		var bx = other.x
+		var by = other.y
+		var bz = other.z
+		if ma < 1e-50 || ma > 1e50 || mb < 1e-50 || mb > 1e50 {
+			ax = ax / ma
+			ay = ay / ma
+			az = az / ma
+			bx = bx / mb
+			by = by / mb
+			bz = bz / mb
+		}
+		let cx = ay * bz - az * by
+		let cy = az * bx - ax * bz
+		let cz = ax * by - ay * bx
+		let dot = ax * bx + ay * by + az * bz
+		math.Atan2(math.Sqrt(cx * cx + cy * cy + cz * cz), dot)
+	}
+
+	/// Returns component-wise absolute values.
+
+	pub fun Abs(self) -> Vec3 {
+		Vec3{ x: math.Abs(self.x); y: math.Abs(self.y); z: math.Abs(self.z) }
+	}
+
+	/// Returns component-wise minimum of `self` and `other`.
+
+	pub fun Min(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: math.Min(self.x, other.x)
+			y: math.Min(self.y, other.y)
+			z: math.Min(self.z, other.z)
+		}
+	}
+
+	/// Returns component-wise maximum of `self` and `other`.
+
+	pub fun Max(self, other: Vec3) -> Vec3 {
+		Vec3{
+			x: math.Max(self.x, other.x)
+			y: math.Max(self.y, other.y)
+			z: math.Max(self.z, other.z)
+		}
+	}
+
+	/// Clamps each component of `self` between `lo` and `hi`.
+
+	pub fun Clamp(self, lo: Vec3, hi: Vec3) -> Vec3 {
+		Vec3{
+			x: Clamp(self.x, lo.x, hi.x)
+			y: Clamp(self.y, lo.y, hi.y)
+			z: Clamp(self.z, lo.z, hi.z)
+		}
+	}
+
+	/// Drops `z` and returns `(x, y)` as `Vec2`.
+
+	pub fun Truncate(self) -> Vec2 {
+		Vec2{ x: self.x; y: self.y }
+	}
+
+	/// Extends `self` to a `Vec4` with the given `w` component.
+
+	pub fun Extend(self, w: F64) -> Vec4 {
+		Vec4{
+			x: self.x
+			y: self.y
+			z: self.z
+			w: w
+		}
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
+
+	pub fun ApproxEqEps(self, other: Vec3, eps: F64) -> Bool {
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps)
+	}
+
+	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
+
+	pub fun ApproxEq(self, other: Vec3) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Vec3: Add, Sub, Mul, Neg {
+	pub fun Add(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x + other.x; y: self.y + other.y; z: self.z + other.z }
+	}
+
+	pub fun Sub(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x - other.x; y: self.y - other.y; z: self.z - other.z }
+	}
+
+	pub fun Mul(self, other: Vec3) -> Vec3 {
+		Vec3{ x: self.x * other.x; y: self.y * other.y; z: self.z * other.z }
+	}
+
+	pub fun Neg(self) -> Vec3 {
+		Vec3{ x: -self.x; y: -self.y; z: -self.z }
+	}
+}
+
+pub struct Vec4 {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub z: F64 = 0.0
+	pub w: F64 = 0.0
+}
