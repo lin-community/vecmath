@@ -1,6 +1,77 @@
 @file:NoGC
 
+import core.cpu
 import core.math
+import core.simd
+
+@NoGC
+@Inline
+fun SimdUseAvx2() -> Bool {
+	BuildTarget.ARCH == .X86_64 && cpu.Has(.Avx2)
+}
+
+@NoGC
+@Inline
+fun SimdUseAvx2Fma() -> Bool {
+	SimdUseAvx2() && cpu.Has(.Fma)
+}
+
+@NoGC
+@Inline
+fun SimdUseVec16() -> Bool {
+	(BuildTarget.ARCH == .AArch64 && cpu.Has(.Asimd)) ||
+		(BuildTarget.ARCH == .X86_64 && cpu.Has(.Sse42)) || BuildTarget.ARCH == .Wasm32
+}
+
+@NoGC
+fun Mat4MulScalar(a: Mat4, b: Mat4) -> Mat4 {
+	Mat4{
+		m: [
+			a.m[0] * b.m[0] + a.m[4] * b.m[1] + a.m[8] * b.m[2] + a.m[12] * b.m[3],
+			a.m[1] * b.m[0] + a.m[5] * b.m[1] + a.m[9] * b.m[2] + a.m[13] * b.m[3],
+			a.m[2] * b.m[0] + a.m[6] * b.m[1] + a.m[10] * b.m[2] + a.m[14] * b.m[3],
+			a.m[3] * b.m[0] + a.m[7] * b.m[1] + a.m[11] * b.m[2] + a.m[15] * b.m[3],
+			a.m[0] * b.m[4] + a.m[4] * b.m[5] + a.m[8] * b.m[6] + a.m[12] * b.m[7],
+			a.m[1] * b.m[4] + a.m[5] * b.m[5] + a.m[9] * b.m[6] + a.m[13] * b.m[7],
+			a.m[2] * b.m[4] + a.m[6] * b.m[5] + a.m[10] * b.m[6] + a.m[14] * b.m[7],
+			a.m[3] * b.m[4] + a.m[7] * b.m[5] + a.m[11] * b.m[6] + a.m[15] * b.m[7],
+			a.m[0] * b.m[8] + a.m[4] * b.m[9] + a.m[8] * b.m[10] + a.m[12] * b.m[11],
+			a.m[1] * b.m[8] + a.m[5] * b.m[9] + a.m[9] * b.m[10] + a.m[13] * b.m[11],
+			a.m[2] * b.m[8] + a.m[6] * b.m[9] + a.m[10] * b.m[10] + a.m[14] * b.m[11],
+			a.m[3] * b.m[8] + a.m[7] * b.m[9] + a.m[11] * b.m[10] + a.m[15] * b.m[11],
+			a.m[0] * b.m[12] + a.m[4] * b.m[13] + a.m[8] * b.m[14] + a.m[12] * b.m[15],
+			a.m[1] * b.m[12] + a.m[5] * b.m[13] + a.m[9] * b.m[14] + a.m[13] * b.m[15],
+			a.m[2] * b.m[12] + a.m[6] * b.m[13] + a.m[10] * b.m[14] + a.m[14] * b.m[15],
+			a.m[3] * b.m[12] + a.m[7] * b.m[13] + a.m[11] * b.m[14] + a.m[15] * b.m[15]
+		]
+	}
+}
+
+@NoGC
+fun Mat4MulF64x4Fma(a: Mat4, b: Mat4) -> Mat4 {
+	var am = a.m
+	var out: Array[F64, 16] = Array.Zero()
+	// SAFETY: `am` and `out` are fixed-length stack arrays of 16 F64 values (4 contiguous 4-lane columns at offsets 0, 4, 8, 12).
+	unsafe {
+		let ap = am.AsPtr()
+		let op = out.AsPtr()
+		let c0 = simd.F64x4.Load(ap)
+		let c1 = simd.F64x4.Load(ap + 4)
+		let c2 = simd.F64x4.Load(ap + 8)
+		let c3 = simd.F64x4.Load(ap + 12)
+		var j: I64 = 0
+		for j < 4 {
+			let base = j * 4
+			let r0 = c0.Mul(simd.F64x4.Splat(b.m[base]))
+			let r1 = c1.Fma(simd.F64x4.Splat(b.m[base + 1]), r0)
+			let r2 = c2.Fma(simd.F64x4.Splat(b.m[base + 2]), r1)
+			let r3 = c3.Fma(simd.F64x4.Splat(b.m[base + 3]), r2)
+			r3.Store(op + base)
+			j += 1
+		}
+	}
+	Mat4{ m: out }
+}
 
 pub struct Mat4 {
 	pub m: Array[F64, 16]
@@ -28,7 +99,10 @@ def Mat4 {
 
 	pub fun FromCols(c0: Vec4, c1: Vec4, c2: Vec4, c3: Vec4) -> Mat4 {
 		Mat4{
-			m: [c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w, c2.x, c2.y, c2.z, c2.w, c3.x, c3.y, c3.z, c3.w]
+			m: [
+				c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w, c2.x, c2.y, c2.z, c2.w, c3.x, c3.y,
+				c3.z, c3.w
+			]
 		}
 	}
 
@@ -36,7 +110,10 @@ def Mat4 {
 
 	pub fun FromRows(r0: Vec4, r1: Vec4, r2: Vec4, r3: Vec4) -> Mat4 {
 		Mat4{
-			m: [r0.x, r1.x, r2.x, r3.x, r0.y, r1.y, r2.y, r3.y, r0.z, r1.z, r2.z, r3.z, r0.w, r1.w, r2.w, r3.w]
+			m: [
+				r0.x, r1.x, r2.x, r3.x, r0.y, r1.y, r2.y, r3.y, r0.z, r1.z, r2.z, r3.z, r0.w, r1.w,
+				r2.w, r3.w
+			]
 		}
 	}
 
@@ -44,7 +121,10 @@ def Mat4 {
 
 	pub fun FromMat3(m3: Mat3) -> Mat4 {
 		Mat4{
-			m: [m3.m[0], m3.m[1], m3.m[2], 0.0, m3.m[3], m3.m[4], m3.m[5], 0.0, m3.m[6], m3.m[7], m3.m[8], 0.0, 0.0, 0.0, 0.0, 1.0]
+			m: [
+				m3.m[0], m3.m[1], m3.m[2], 0.0, m3.m[3], m3.m[4], m3.m[5], 0.0, m3.m[6], m3.m[7],
+				m3.m[8], 0.0, 0.0, 0.0, 0.0, 1.0
+			]
 		}
 	}
 
@@ -119,7 +199,11 @@ def Mat4 {
 	pub fun FromTRS(translation: Vec3, rotation: Quat, scale: Vec3) -> Mat4 {
 		let r = rotation.ToMat3()
 		Mat4{
-			m: [r.m[0] * scale.x, r.m[1] * scale.x, r.m[2] * scale.x, 0.0, r.m[3] * scale.y, r.m[4] * scale.y, r.m[5] * scale.y, 0.0, r.m[6] * scale.z, r.m[7] * scale.z, r.m[8] * scale.z, 0.0, translation.x, translation.y, translation.z, 1.0]
+			m: [
+				r.m[0] * scale.x, r.m[1] * scale.x, r.m[2] * scale.x, 0.0, r.m[3] * scale.y,
+				r.m[4] * scale.y, r.m[5] * scale.y, 0.0, r.m[6] * scale.z, r.m[7] * scale.z,
+				r.m[8] * scale.z, 0.0, translation.x, translation.y, translation.z, 1.0
+			]
 		}
 	}
 
@@ -127,13 +211,17 @@ def Mat4 {
 
 	pub fun Perspective(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4 {
 		let halfTan = math.Tan(fovYRad * 0.5)
-		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS || math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
+		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS ||
+				math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
 			return Mat4.Zero()
 		}
 		let f = 1.0 / halfTan
 		let nf = 1.0 / (zNear - zFar)
 		Mat4{
-			m: [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, (zFar + zNear) * nf, -1.0, 0.0, 0.0, 2.0 * zFar * zNear * nf, 0.0]
+			m: [
+				f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, (zFar + zNear) * nf, -1.0,
+				0.0, 0.0, 2.0 * zFar * zNear * nf, 0.0
+			]
 		}
 	}
 
@@ -141,13 +229,17 @@ def Mat4 {
 
 	pub fun PerspectiveZO(fovYRad: F64, aspect: F64, zNear: F64, zFar: F64) -> Mat4 {
 		let halfTan = math.Tan(fovYRad * 0.5)
-		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS || math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
+		if math.Abs(halfTan) <= ZERO_LEN_EPS || math.Abs(aspect) <= ZERO_LEN_EPS ||
+				math.Abs(zNear - zFar) <= ZERO_LEN_EPS {
 			return Mat4.Zero()
 		}
 		let f = 1.0 / halfTan
 		let nf = 1.0 / (zNear - zFar)
 		Mat4{
-			m: [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, zFar * nf, -1.0, 0.0, 0.0, zFar * zNear * nf, 0.0]
+			m: [
+				f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, zFar * nf, -1.0, 0.0, 0.0,
+				zFar * zNear * nf, 0.0
+			]
 		}
 	}
 
@@ -161,7 +253,10 @@ def Mat4 {
 			return Mat4.Zero()
 		}
 		Mat4{
-			m: [2.0 / rl, 0.0, 0.0, 0.0, 0.0, 2.0 / tb, 0.0, 0.0, 0.0, 0.0, -2.0 / fnSpan, 0.0, -(right + left) / rl, -(top + bottom) / tb, -(zFar + zNear) / fnSpan, 1.0]
+			m: [
+				2.0 / rl, 0.0, 0.0, 0.0, 0.0, 2.0 / tb, 0.0, 0.0, 0.0, 0.0, -2.0 / fnSpan, 0.0,
+				-(right + left) / rl, -(top + bottom) / tb, -(zFar + zNear) / fnSpan, 1.0
+			]
 		}
 	}
 
@@ -169,15 +264,24 @@ def Mat4 {
 
 	pub fun LookAt(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
 		let f = target.Sub(eye).Normalize()
-		if f.LenSq() <= ZERO_LEN_SQ_EPS { return Mat4.Translate(-eye) }
+		if f.LenSq() <= ZERO_LEN_SQ_EPS {
+			return Mat4.Translate(-eye)
+		}
 		var s = f.Cross(up).Normalize()
 		if s.LenSq() <= ZERO_LEN_SQ_EPS {
-			let fallback = if math.Abs(f.x) < 0.9 { Vec3.UnitX() } else { Vec3.UnitZ() }
+			let fallback = if math.Abs(f.x) < 0.9 {
+				Vec3.UnitX()
+			} else {
+				Vec3.UnitZ()
+			}
 			s = f.Cross(fallback).Normalize()
 		}
 		let u = s.Cross(f)
 		Mat4{
-			m: [s.x, u.x, -f.x, 0.0, s.y, u.y, -f.y, 0.0, s.z, u.z, -f.z, 0.0, -s.Dot(eye), -u.Dot(eye), f.Dot(eye), 1.0]
+			m: [
+				s.x, u.x, -f.x, 0.0, s.y, u.y, -f.y, 0.0, s.z, u.z, -f.z, 0.0, -s.Dot(eye),
+				-u.Dot(eye), f.Dot(eye), 1.0
+			]
 		}
 	}
 
@@ -185,7 +289,10 @@ def Mat4 {
 
 	pub fun ExtractMat3(self) -> Mat3 {
 		Mat3{
-			m: [self.m[0], self.m[1], self.m[2], self.m[4], self.m[5], self.m[6], self.m[8], self.m[9], self.m[10]]
+			m: [
+				self.m[0], self.m[1], self.m[2], self.m[4], self.m[5], self.m[6], self.m[8],
+				self.m[9], self.m[10]
+			]
 		}
 	}
 
@@ -266,7 +373,11 @@ def Mat4 {
 
 	pub fun Transpose(self) -> Mat4 {
 		Mat4{
-			m: [self.m[0], self.m[4], self.m[8], self.m[12], self.m[1], self.m[5], self.m[9], self.m[13], self.m[2], self.m[6], self.m[10], self.m[14], self.m[3], self.m[7], self.m[11], self.m[15]]
+			m: [
+				self.m[0], self.m[4], self.m[8], self.m[12], self.m[1], self.m[5], self.m[9],
+				self.m[13], self.m[2], self.m[6], self.m[10], self.m[14], self.m[3], self.m[7],
+				self.m[11], self.m[15]
+			]
 		}
 	}
 
@@ -339,7 +450,9 @@ def Mat4 {
 			}
 			i += 1
 		}
-		if scale == 0.0 { return .None }
+		if scale == 0.0 {
+			return .None
+		}
 		let invScale = 1.0 / scale
 
 		let n00 = a00 * invScale
@@ -374,18 +487,46 @@ def Mat4 {
 		let c0 = n20 * n31 - n30 * n21
 
 		let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
-		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
+		if math.Abs(det) <= SINGULAR_DET_EPS {
+			return .None
+		}
 		let outScale = invScale / det
 
 		.Some(Mat4{
-			m: [(n11 * c5 - n12 * c4 + n13 * c3) * outScale, (-n10 * c5 + n12 * c2 - n13 * c1) * outScale, (n10 * c4 - n11 * c2 + n13 * c0) * outScale, (-n10 * c3 + n11 * c1 - n12 * c0) * outScale, (-n01 * c5 + n02 * c4 - n03 * c3) * outScale, (n00 * c5 - n02 * c2 + n03 * c1) * outScale, (-n00 * c4 + n01 * c2 - n03 * c0) * outScale, (n00 * c3 - n01 * c1 + n02 * c0) * outScale, (n31 * s5 - n32 * s4 + n33 * s3) * outScale, (-n30 * s5 + n32 * s2 - n33 * s1) * outScale, (n30 * s4 - n31 * s2 + n33 * s0) * outScale, (-n30 * s3 + n31 * s1 - n32 * s0) * outScale, (-n21 * s5 + n22 * s4 - n23 * s3) * outScale, (n20 * s5 - n22 * s2 + n23 * s1) * outScale, (-n20 * s4 + n21 * s2 - n23 * s0) * outScale, (n20 * s3 - n21 * s1 + n22 * s0) * outScale]
+			m: [
+				(n11 * c5 - n12 * c4 + n13 * c3) * outScale,
+				(-n10 * c5 + n12 * c2 - n13 * c1) * outScale,
+				(n10 * c4 - n11 * c2 + n13 * c0) * outScale,
+				(-n10 * c3 + n11 * c1 - n12 * c0) * outScale,
+				(-n01 * c5 + n02 * c4 - n03 * c3) * outScale,
+				(n00 * c5 - n02 * c2 + n03 * c1) * outScale,
+				(-n00 * c4 + n01 * c2 - n03 * c0) * outScale,
+				(n00 * c3 - n01 * c1 + n02 * c0) * outScale,
+				(n31 * s5 - n32 * s4 + n33 * s3) * outScale,
+				(-n30 * s5 + n32 * s2 - n33 * s1) * outScale,
+				(n30 * s4 - n31 * s2 + n33 * s0) * outScale,
+				(-n30 * s3 + n31 * s1 - n32 * s0) * outScale,
+				(-n21 * s5 + n22 * s4 - n23 * s3) * outScale,
+				(n20 * s5 - n22 * s2 + n23 * s1) * outScale,
+				(-n20 * s4 + n21 * s2 - n23 * s0) * outScale,
+				(n20 * s3 - n21 * s1 + n22 * s0) * outScale
+			]
 		})
 	}
 
 	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Mat4, eps: F64) -> Bool {
-		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) && ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) && ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) && ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) && ApproxEqEps(self.m[8], other.m[8], eps) && ApproxEqEps(self.m[9], other.m[9], eps) && ApproxEqEps(self.m[10], other.m[10], eps) && ApproxEqEps(self.m[11], other.m[11], eps) && ApproxEqEps(self.m[12], other.m[12], eps) && ApproxEqEps(self.m[13], other.m[13], eps) && ApproxEqEps(self.m[14], other.m[14], eps) && ApproxEqEps(self.m[15], other.m[15], eps)
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) &&
+			ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) &&
+			ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) &&
+			ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) &&
+			ApproxEqEps(self.m[8], other.m[8], eps) && ApproxEqEps(self.m[9], other.m[9], eps) &&
+			ApproxEqEps(self.m[10], other.m[10], eps) &&
+			ApproxEqEps(self.m[11], other.m[11], eps) &&
+			ApproxEqEps(self.m[12], other.m[12], eps) &&
+			ApproxEqEps(self.m[13], other.m[13], eps) &&
+			ApproxEqEps(self.m[14], other.m[14], eps) && ApproxEqEps(self.m[15], other.m[15], eps)
 	}
 
 	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `EPSILON`.
@@ -395,22 +536,30 @@ def Mat4 {
 	}
 }
 
-def Mat4: Add, Sub, Mul {
+def Mat4: Add, Sub {
 	pub fun Add(self, other: Mat4) -> Mat4 {
 		Mat4{
-			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8], self.m[9] + other.m[9], self.m[10] + other.m[10], self.m[11] + other.m[11], self.m[12] + other.m[12], self.m[13] + other.m[13], self.m[14] + other.m[14], self.m[15] + other.m[15]]
+			m: [
+				self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2],
+				self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5],
+				self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8],
+				self.m[9] + other.m[9], self.m[10] + other.m[10], self.m[11] + other.m[11],
+				self.m[12] + other.m[12], self.m[13] + other.m[13], self.m[14] + other.m[14],
+				self.m[15] + other.m[15]
+			]
 		}
 	}
 
 	pub fun Sub(self, other: Mat4) -> Mat4 {
 		Mat4{
-			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8], self.m[9] - other.m[9], self.m[10] - other.m[10], self.m[11] - other.m[11], self.m[12] - other.m[12], self.m[13] - other.m[13], self.m[14] - other.m[14], self.m[15] - other.m[15]]
-		}
-	}
-
-	pub fun Mul(self, other: Mat4) -> Mat4 {
-		Mat4{
-			m: [self.m[0] * other.m[0] + self.m[4] * other.m[1] + self.m[8] * other.m[2] + self.m[12] * other.m[3], self.m[1] * other.m[0] + self.m[5] * other.m[1] + self.m[9] * other.m[2] + self.m[13] * other.m[3], self.m[2] * other.m[0] + self.m[6] * other.m[1] + self.m[10] * other.m[2] + self.m[14] * other.m[3], self.m[3] * other.m[0] + self.m[7] * other.m[1] + self.m[11] * other.m[2] + self.m[15] * other.m[3], self.m[0] * other.m[4] + self.m[4] * other.m[5] + self.m[8] * other.m[6] + self.m[12] * other.m[7], self.m[1] * other.m[4] + self.m[5] * other.m[5] + self.m[9] * other.m[6] + self.m[13] * other.m[7], self.m[2] * other.m[4] + self.m[6] * other.m[5] + self.m[10] * other.m[6] + self.m[14] * other.m[7], self.m[3] * other.m[4] + self.m[7] * other.m[5] + self.m[11] * other.m[6] + self.m[15] * other.m[7], self.m[0] * other.m[8] + self.m[4] * other.m[9] + self.m[8] * other.m[10] + self.m[12] * other.m[11], self.m[1] * other.m[8] + self.m[5] * other.m[9] + self.m[9] * other.m[10] + self.m[13] * other.m[11], self.m[2] * other.m[8] + self.m[6] * other.m[9] + self.m[10] * other.m[10] + self.m[14] * other.m[11], self.m[3] * other.m[8] + self.m[7] * other.m[9] + self.m[11] * other.m[10] + self.m[15] * other.m[11], self.m[0] * other.m[12] + self.m[4] * other.m[13] + self.m[8] * other.m[14] + self.m[12] * other.m[15], self.m[1] * other.m[12] + self.m[5] * other.m[13] + self.m[9] * other.m[14] + self.m[13] * other.m[15], self.m[2] * other.m[12] + self.m[6] * other.m[13] + self.m[10] * other.m[14] + self.m[14] * other.m[15], self.m[3] * other.m[12] + self.m[7] * other.m[13] + self.m[11] * other.m[14] + self.m[15] * other.m[15]]
+			m: [
+				self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2],
+				self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5],
+				self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8],
+				self.m[9] - other.m[9], self.m[10] - other.m[10], self.m[11] - other.m[11],
+				self.m[12] - other.m[12], self.m[13] - other.m[13], self.m[14] - other.m[14],
+				self.m[15] - other.m[15]
+			]
 		}
 	}
 }

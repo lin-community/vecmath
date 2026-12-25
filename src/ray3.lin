@@ -1,0 +1,311 @@
+//! Pure-Lin `@NoGC` 3D ray intersection methods (`Plane3`, `BoundingSphere`, `Aabb3`, `Capsule3`).
+
+@file:NoGC
+
+import core.math
+
+fun ConsiderHit(best: RayHit3, candidate: RayHit3) -> RayHit3 {
+	if !candidate.hit {
+		return best
+	}
+	if !best.hit || candidate.distance < best.distance {
+		return candidate
+	}
+	best
+}
+
+fun IntersectSphereUnit(origin: Vec3, dir: Vec3, sphere: BoundingSphere) -> RayHit3 {
+	if !(sphere.radius >= 0.0) || !IsFiniteScalar(sphere.radius) || !IsFiniteVec3(sphere.center) {
+		return RayHit3Miss()
+	}
+	let oc = origin.Sub(sphere.center)
+	let b = oc.Dot(dir)
+	let c = oc.Dot(oc) - sphere.radius * sphere.radius
+	let disc = b * b - c
+	if !(disc >= 0.0) || !IsFiniteScalar(disc) {
+		return RayHit3Miss()
+	}
+	let sqrtDisc = math.Sqrt(disc)
+	var t = -b - sqrtDisc
+	if t < 0.0 {
+		t = -b + sqrtDisc
+		if t < 0.0 {
+			return RayHit3Miss()
+		}
+	}
+	let pt = origin.Add(dir.Scale(t))
+	var n = if sphere.radius > ZERO_LEN_EPS {
+		pt.Sub(sphere.center).Scale(1.0 / sphere.radius)
+	} else {
+		-dir
+	}
+	if n.LenSq() <= ZERO_LEN_SQ_EPS {
+		n = -dir
+	}
+	RayHit3{
+		hit: true
+		distance: t
+		point: pt
+		normal: n
+	}
+}
+
+def Ray3 {
+	/// Constructs a `Ray3` with `dir` normalized (zero vector if `dir` is degenerate).
+	pub fun New(origin: Vec3, dir: Vec3) -> Ray3 {
+		Ray3{ origin: origin; dir: dir.Normalize() }
+	}
+
+	/// Evaluates `origin + dir * t`.
+	pub fun At(self, t: F64) -> Vec3 {
+		self.origin.Add(self.dir.Scale(t))
+	}
+
+	/// Intersects `self` with `plane`. Returns a miss for parallel, degenerate, or behind-origin planes.
+	pub fun IntersectPlane(self, plane: Plane3) -> RayHit3 {
+		if !IsFiniteVec3(self.origin) {
+			return RayHit3Miss()
+		}
+		let d = RayUnitDir(self.dir)
+		if d.LenSq() <= ZERO_LEN_SQ_EPS {
+			return RayHit3Miss()
+		}
+		let p = plane.Normalize()
+		if p.normal.LenSq() <= ZERO_LEN_SQ_EPS {
+			return RayHit3Miss()
+		}
+		let denom = p.normal.Dot(d)
+		if math.Abs(denom) <= ZERO_LEN_EPS || !IsFiniteScalar(denom) {
+			return RayHit3Miss()
+		}
+		let t = -(p.normal.Dot(self.origin) + p.d) / denom
+		if !(t >= 0.0) || !IsFiniteScalar(t) {
+			return RayHit3Miss()
+		}
+		let pt = self.origin.Add(d.Scale(t))
+		let n = if denom < 0.0 { p.normal } else { -p.normal }
+		RayHit3{
+			hit: true
+			distance: t
+			point: pt
+			normal: n
+		}
+	}
+
+	/// Intersects `self` with `sphere`. When starting inside, returns the exit intersection.
+	pub fun IntersectSphere(self, sphere: BoundingSphere) -> RayHit3 {
+		if !IsFiniteVec3(self.origin) {
+			return RayHit3Miss()
+		}
+		let d = RayUnitDir(self.dir)
+		if d.LenSq() <= ZERO_LEN_SQ_EPS {
+			return RayHit3Miss()
+		}
+		IntersectSphereUnit(self.origin, d, sphere)
+	}
+
+	/// Intersects `self` with axis-aligned box `box3` using the slab method.
+	pub fun IntersectAabb(self, box3: Aabb3) -> RayHit3 {
+		if !IsFiniteVec3(self.origin) || !IsFiniteVec3(box3.min) || !IsFiniteVec3(box3.max) {
+			return RayHit3Miss()
+		}
+		if box3.min.x > box3.max.x || box3.min.y > box3.max.y || box3.min.z > box3.max.z {
+			return RayHit3Miss()
+		}
+		let d = RayUnitDir(self.dir)
+		if d.LenSq() <= ZERO_LEN_SQ_EPS {
+			return RayHit3Miss()
+		}
+
+		var tMin = -F64_MAX
+		var tMax = F64_MAX
+		var nMin = Vec3.Zero()
+		var nMax = Vec3.Zero()
+
+		// X slab
+		if math.Abs(d.x) <= ZERO_LEN_EPS {
+			if self.origin.x < box3.min.x || self.origin.x > box3.max.x {
+				return RayHit3Miss()
+			}
+		} else {
+			let invX = 1.0 / d.x
+			var t1 = (box3.min.x - self.origin.x) * invX
+			var t2 = (box3.max.x - self.origin.x) * invX
+			var nx1 = -1.0
+			var nx2 = 1.0
+			if t1 > t2 {
+				let tmp = t1
+				t1 = t2
+				t2 = tmp
+				nx1 = 1.0
+				nx2 = -1.0
+			}
+			if t1 > tMin {
+				tMin = t1
+				nMin = Vec3.New(nx1, 0.0, 0.0)
+			}
+			if t2 < tMax {
+				tMax = t2
+				nMax = Vec3.New(nx2, 0.0, 0.0)
+			}
+			if tMin > tMax {
+				return RayHit3Miss()
+			}
+		}
+
+		// Y slab
+		if math.Abs(d.y) <= ZERO_LEN_EPS {
+			if self.origin.y < box3.min.y || self.origin.y > box3.max.y {
+				return RayHit3Miss()
+			}
+		} else {
+			let invY = 1.0 / d.y
+			var t1 = (box3.min.y - self.origin.y) * invY
+			var t2 = (box3.max.y - self.origin.y) * invY
+			var ny1 = -1.0
+			var ny2 = 1.0
+			if t1 > t2 {
+				let tmp = t1
+				t1 = t2
+				t2 = tmp
+				ny1 = 1.0
+				ny2 = -1.0
+			}
+			if t1 > tMin {
+				tMin = t1
+				nMin = Vec3.New(0.0, ny1, 0.0)
+			}
+			if t2 < tMax {
+				tMax = t2
+				nMax = Vec3.New(0.0, ny2, 0.0)
+			}
+			if tMin > tMax {
+				return RayHit3Miss()
+			}
+		}
+
+		// Z slab
+		if math.Abs(d.z) <= ZERO_LEN_EPS {
+			if self.origin.z < box3.min.z || self.origin.z > box3.max.z {
+				return RayHit3Miss()
+			}
+		} else {
+			let invZ = 1.0 / d.z
+			var t1 = (box3.min.z - self.origin.z) * invZ
+			var t2 = (box3.max.z - self.origin.z) * invZ
+			var nz1 = -1.0
+			var nz2 = 1.0
+			if t1 > t2 {
+				let tmp = t1
+				t1 = t2
+				t2 = tmp
+				nz1 = 1.0
+				nz2 = -1.0
+			}
+			if t1 > tMin {
+				tMin = t1
+				nMin = Vec3.New(0.0, 0.0, nz1)
+			}
+			if t2 < tMax {
+				tMax = t2
+				nMax = Vec3.New(0.0, 0.0, nz2)
+			}
+			if tMin > tMax {
+				return RayHit3Miss()
+			}
+		}
+
+		if tMax < 0.0 {
+			return RayHit3Miss()
+		}
+		let t = if tMin >= 0.0 { tMin } else { tMax }
+		var n = if tMin >= 0.0 { nMin } else { nMax }
+		if n.LenSq() <= ZERO_LEN_SQ_EPS {
+			n = -d
+		}
+		RayHit3{
+			hit: true
+			distance: t
+			point: self.origin.Add(d.Scale(t))
+			normal: n
+		}
+	}
+
+	/// Intersects `self` with capsule `cap` (finite cylinder plus hemispherical end caps).
+	pub fun IntersectCapsule(self, cap: Capsule3) -> RayHit3 {
+		if !IsFiniteVec3(self.origin) || !IsFiniteVec3(cap.a) || !IsFiniteVec3(cap.b) ||
+				!(cap.radius >= 0.0) || !IsFiniteScalar(cap.radius) {
+			return RayHit3Miss()
+		}
+		let d = RayUnitDir(self.dir)
+		if d.LenSq() <= ZERO_LEN_SQ_EPS {
+			return RayHit3Miss()
+		}
+
+		let ab = cap.b.Sub(cap.a)
+		let segLen = ab.Len()
+		if !(segLen > ZERO_LEN_EPS) {
+			return IntersectSphereUnit(self.origin, d, BoundingSphere.New(cap.a, cap.radius))
+		}
+
+		var best = IntersectSphereUnit(self.origin, d, BoundingSphere.New(cap.a, cap.radius))
+		best = ConsiderHit(best, IntersectSphereUnit(self.origin, d, BoundingSphere.New(cap.b, cap.radius)))
+
+		let u = ab.Scale(1.0 / segLen)
+		let m = self.origin.Sub(cap.a)
+		let md = m.Dot(u)
+		let nd = d.Dot(u)
+		let dPerp = d.Sub(u.Scale(nd))
+		let mPerp = m.Sub(u.Scale(md))
+
+		let a = dPerp.LenSq()
+		if a > ZERO_LEN_SQ_EPS {
+			let b = mPerp.Dot(dPerp)
+			let c = mPerp.LenSq() - cap.radius * cap.radius
+			let disc = b * b - a * c
+			if disc >= 0.0 && IsFiniteScalar(disc) {
+				let sqrtDisc = math.Sqrt(disc)
+				let invA = 1.0 / a
+				let t0 = (-b - sqrtDisc) * invA
+				let t1 = (-b + sqrtDisc) * invA
+				if t0 >= 0.0 && IsFiniteScalar(t0) {
+					let h0 = md + t0 * nd
+					if h0 >= 0.0 && h0 <= segLen {
+						let pt0 = self.origin.Add(d.Scale(t0))
+						let axisPt0 = cap.a.Add(u.Scale(h0))
+						let n0 = if cap.radius > ZERO_LEN_EPS {
+							pt0.Sub(axisPt0).Scale(1.0 / cap.radius)
+						} else {
+							-d
+						}
+						best = ConsiderHit(best, RayHit3{
+							hit: true
+							distance: t0
+							point: pt0
+							normal: n0
+						})
+					}
+				}
+				if t1 >= 0.0 && IsFiniteScalar(t1) {
+					let h1 = md + t1 * nd
+					if h1 >= 0.0 && h1 <= segLen {
+						let pt1 = self.origin.Add(d.Scale(t1))
+						let axisPt1 = cap.a.Add(u.Scale(h1))
+						let n1 = if cap.radius > ZERO_LEN_EPS {
+							pt1.Sub(axisPt1).Scale(1.0 / cap.radius)
+						} else {
+							-d
+						}
+						best = ConsiderHit(best, RayHit3{
+							hit: true
+							distance: t1
+							point: pt1
+							normal: n1
+						})
+					}
+				}
+			}
+		}
+		best
+	}
+}

@@ -41,7 +41,9 @@ def Quat {
 
 	pub fun FromAxisAngle(axis: Vec3, rad: F64) -> Quat {
 		let n = axis.Normalize()
-		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Quat.Identity() }
+		if n.LenSq() <= ZERO_LEN_SQ_EPS {
+			return Quat.Identity()
+		}
 		let half = rad * 0.5
 		let s = math.Sin(half)
 		let c = math.Cos(half)
@@ -83,7 +85,9 @@ def Quat {
 			q = -q
 		}
 		let sinHalf = math.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)
-		if sinHalf <= SINGULAR_DET_EPS { return .(Vec3.UnitX(), 0.0) }
+		if sinHalf <= SINGULAR_DET_EPS {
+			return .(Vec3.UnitX(), 0.0)
+		}
 		let angle = 2.0 * math.Atan2(sinHalf, q.w)
 		let inv = 1.0 / sinHalf
 		.(Vec3{ x: q.x * inv; y: q.y * inv; z: q.z * inv }, angle)
@@ -111,7 +115,9 @@ def Quat {
 
 	pub fun Normalize(self) -> Quat {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Quat.Identity()
+		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
 			return Quat{
@@ -149,7 +155,9 @@ def Quat {
 
 	pub fun Inverse(self) -> Quat {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(m > 0.0) || m > F64_MAX { return Quat.Identity() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Quat.Identity()
+		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let invLenSq = 1.0 / (self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
 			return Quat{
@@ -240,7 +248,11 @@ def Quat {
 		let wy = q.w * q.y
 		let wz = q.w * q.z
 		Mat3{
-			m: [1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy)]
+			m: [
+				1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 2.0 * (xy - wz),
+				1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 2.0 * (xz + wy), 2.0 * (yz - wx),
+				1.0 - 2.0 * (xx + yy)
+			]
 		}
 	}
 
@@ -258,15 +270,18 @@ def Quat {
 		if qa.Dot(qb) < 0.0 {
 			qb = -qb
 		}
-		let diffLen = math.Sqrt((qa.x - qb.x) * (qa.x - qb.x) + (qa.y - qb.y) * (qa.y - qb.y) + (qa.z - qb.z) * (qa.z - qb.z) + (qa.w - qb.w) * (qa.w - qb.w))
-		let sumLen = math.Sqrt((qa.x + qb.x) * (qa.x + qb.x) + (qa.y + qb.y) * (qa.y + qb.y) + (qa.z + qb.z) * (qa.z + qb.z) + (qa.w + qb.w) * (qa.w + qb.w))
+		let diffLen = math.Sqrt((qa.x - qb.x) * (qa.x - qb.x) + (qa.y - qb.y) * (qa.y - qb.y) +
+			(qa.z - qb.z) * (qa.z - qb.z) + (qa.w - qb.w) * (qa.w - qb.w))
+		let sumLen = math.Sqrt((qa.x + qb.x) * (qa.x + qb.x) + (qa.y + qb.y) * (qa.y + qb.y) +
+			(qa.z + qb.z) * (qa.z + qb.z) + (qa.w + qb.w) * (qa.w + qb.w))
 		4.0 * math.Atan2(diffLen, sumLen)
 	}
 
 	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Quat, eps: F64) -> Bool {
-		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) &&
+			ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
 	}
 
 	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.

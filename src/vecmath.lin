@@ -30,9 +30,15 @@ const SAFE_MAX: F64 = 1e150
 
 fun Len2(x: F64, y: F64) -> F64 {
 	let m = math.Max(math.Abs(x), math.Abs(y))
-	if m == 0.0 { return 0.0 }
-	if m >= SAFE_MIN && m <= SAFE_MAX { return math.Sqrt(x * x + y * y) }
-	if m > F64_MAX { return m }
+	if m == 0.0 {
+		return 0.0
+	}
+	if m >= SAFE_MIN && m <= SAFE_MAX {
+		return math.Sqrt(x * x + y * y)
+	}
+	if m > F64_MAX {
+		return m
+	}
 	let sx = x / m
 	let sy = y / m
 	m * math.Sqrt(sx * sx + sy * sy)
@@ -40,9 +46,15 @@ fun Len2(x: F64, y: F64) -> F64 {
 
 fun Len3(x: F64, y: F64, z: F64) -> F64 {
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Abs(z))
-	if m == 0.0 { return 0.0 }
-	if m >= SAFE_MIN && m <= SAFE_MAX { return math.Sqrt(x * x + y * y + z * z) }
-	if m > F64_MAX { return m }
+	if m == 0.0 {
+		return 0.0
+	}
+	if m >= SAFE_MIN && m <= SAFE_MAX {
+		return math.Sqrt(x * x + y * y + z * z)
+	}
+	if m > F64_MAX {
+		return m
+	}
 	let sx = x / m
 	let sy = y / m
 	let sz = z / m
@@ -51,11 +63,15 @@ fun Len3(x: F64, y: F64, z: F64) -> F64 {
 
 fun Len4(x: F64, y: F64, z: F64, w: F64) -> F64 {
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Max(math.Abs(z), math.Abs(w)))
-	if m == 0.0 { return 0.0 }
+	if m == 0.0 {
+		return 0.0
+	}
 	if m >= SAFE_MIN && m <= SAFE_MAX {
 		return math.Sqrt(x * x + y * y + z * z + w * w)
 	}
-	if m > F64_MAX { return m }
+	if m > F64_MAX {
+		return m
+	}
 	let sx = x / m
 	let sy = y / m
 	let sz = z / m
@@ -98,7 +114,9 @@ pub fun Lerp(a: F64, b: F64, t: F64) -> F64 {
 /// Hermite cubic smooth interpolation between `0.0` and `1.0` as `x` moves from `edge0` to `edge1`.
 pub fun SmoothStep(edge0: F64, edge1: F64, x: F64) -> F64 {
 	let span = edge1 - edge0
-	if math.Abs(span) <= ZERO_LEN_EPS { return if x < edge0 { 0.0 } else { 1.0 } }
+	if math.Abs(span) <= ZERO_LEN_EPS {
+		return if x < edge0 { 0.0 } else { 1.0 }
+	}
 	let t = Clamp((x - edge0) / span, 0.0, 1.0)
 	t * t * (3.0 - 2.0 * t)
 }
@@ -130,10 +148,16 @@ pub fun Acos(x: F64) -> F64 {
 @NoGC
 @Inline
 fun FastSinCos(x: F64) -> struct(F64, F64) {
-	if x > 1.0e6 || x < -1.0e6 || x != x { return .(math.Sin(x), math.Cos(x)) }
+	if x > 1.0e6 || x < -1.0e6 || x != x {
+		return .(math.Sin(x), math.Cos(x))
+	}
 	let twoOverPi = 0.63661977236758134308
 	let halfPi = 1.57079632679489661923
-	let qf = if x >= 0.0 { (x * twoOverPi + 0.5) as I64 } else { (x * twoOverPi - 0.5) as I64 }
+	let qf = if x >= 0.0 {
+		(x * twoOverPi + 0.5) as I64
+	} else {
+		(x * twoOverPi - 0.5) as I64
+	}
 	let r = x - qf as F64 * halfPi
 	let r2 = r * r
 	// sin(r) = r * (1 + r2*(s1 + r2*(s2 + r2*(s3 + r2*(s4 + r2*s5)))))
@@ -257,7 +281,9 @@ def Vec2 {
 
 	pub fun Normalize(self) -> Vec2 {
 		let m = math.Max(math.Abs(self.x), math.Abs(self.y))
-		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec2.Zero()
+		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y)
 			return Vec2{ x: self.x * inv; y: self.y * inv }
@@ -284,12 +310,16 @@ def Vec2 {
 
 	pub fun Project(self, onto: Vec2) -> Vec2 {
 		let m = math.Max(math.Abs(onto.x), math.Abs(onto.y))
-		if !(m > 0.0) || m > F64_MAX { return Vec2.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec2.Zero()
+		}
 		let ux = onto.x / m
 		let uy = onto.y / m
 		let uLenSq = ux * ux + uy * uy
 		let sm = math.Max(math.Abs(self.x), math.Abs(self.y))
-		if !(sm > 0.0) || sm > F64_MAX { return Vec2.Zero() }
+		if !(sm > 0.0) || sm > F64_MAX {
+			return Vec2.Zero()
+		}
 		let scale = sm * ((self.x / sm * ux + self.y / sm * uy) / uLenSq)
 		Vec2{ x: ux * scale; y: uy * scale }
 	}
@@ -299,7 +329,9 @@ def Vec2 {
 	pub fun AngleBetween(self, other: Vec2) -> F64 {
 		let u = self.Normalize()
 		let v = other.Normalize()
-		if u.x == 0.0 && u.y == 0.0 || v.x == 0.0 && v.y == 0.0 { return 0.0 }
+		if (u.x == 0.0 && u.y == 0.0) || (v.x == 0.0 && v.y == 0.0) {
+			return 0.0
+		}
 		let ux = u.x
 		let uy = u.y
 		let vx = v.x

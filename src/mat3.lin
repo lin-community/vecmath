@@ -93,7 +93,9 @@ def Mat3 {
 
 	pub fun RotateAxis(axis: Vec3, rad: F64) -> Mat3 {
 		let n = axis.Normalize()
-		if n.LenSq() <= ZERO_LEN_SQ_EPS { return Mat3.Identity() }
+		if n.LenSq() <= ZERO_LEN_SQ_EPS {
+			return Mat3.Identity()
+		}
 		let c = math.Cos(rad)
 		let s = math.Sin(rad)
 		let t = 1.0 - c
@@ -101,7 +103,11 @@ def Mat3 {
 		let y = n.y
 		let z = n.z
 		Mat3{
-			m: [t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z, t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x, t * z * z + c]
+			m: [
+				t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z,
+				t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x,
+				t * z * z + c
+			]
 		}
 	}
 
@@ -160,7 +166,10 @@ def Mat3 {
 
 	pub fun Transpose(self) -> Mat3 {
 		Mat3{
-			m: [self.m[0], self.m[3], self.m[6], self.m[1], self.m[4], self.m[7], self.m[2], self.m[5], self.m[8]]
+			m: [
+				self.m[0], self.m[3], self.m[6], self.m[1], self.m[4], self.m[7], self.m[2],
+				self.m[5], self.m[8]
+			]
 		}
 	}
 
@@ -208,8 +217,13 @@ def Mat3 {
 		let a6 = math.Abs(m02)
 		let a7 = math.Abs(m12)
 		let a8 = math.Abs(m22)
-		let scale = math.Max(math.Max(math.Max(a0, a1), math.Max(a2, a3)), math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8)))
-		if scale == 0.0 { return .None }
+		let scale = math.Max(
+			math.Max(math.Max(a0, a1), math.Max(a2, a3)),
+			math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8))
+		)
+		if scale == 0.0 {
+			return .None
+		}
 		let invScale = 1.0 / scale
 
 		let n00 = m00 * invScale
@@ -226,7 +240,9 @@ def Mat3 {
 		let c10 = n21 * n02 - n01 * n22
 		let c20 = n01 * n12 - n11 * n02
 		let det = n00 * c00 + n10 * c10 + n20 * c20
-		if math.Abs(det) <= SINGULAR_DET_EPS { return .None }
+		if math.Abs(det) <= SINGULAR_DET_EPS {
+			return .None
+		}
 		let outScale = invScale / det
 		let c01 = n20 * n12 - n10 * n22
 		let c11 = n00 * n22 - n20 * n02
@@ -236,14 +252,21 @@ def Mat3 {
 		let c22 = n00 * n11 - n10 * n01
 
 		.Some(Mat3{
-			m: [c00 * outScale, c01 * outScale, c02 * outScale, c10 * outScale, c11 * outScale, c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale]
+			m: [
+				c00 * outScale, c01 * outScale, c02 * outScale, c10 * outScale, c11 * outScale,
+				c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale
+			]
 		})
 	}
 
 	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Mat3, eps: F64) -> Bool {
-		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) && ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) && ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) && ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) && ApproxEqEps(self.m[8], other.m[8], eps)
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) &&
+			ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) &&
+			ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) &&
+			ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) &&
+			ApproxEqEps(self.m[8], other.m[8], eps)
 	}
 
 	/// Returns `true` if all 9 entries of `self` and `other` differ by at most `EPSILON`.
@@ -256,13 +279,21 @@ def Mat3 {
 def Mat3: Add, Sub, Mul {
 	pub fun Add(self, other: Mat3) -> Mat3 {
 		Mat3{
-			m: [self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2], self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5], self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8]]
+			m: [
+				self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2],
+				self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5],
+				self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8]
+			]
 		}
 	}
 
 	pub fun Sub(self, other: Mat3) -> Mat3 {
 		Mat3{
-			m: [self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2], self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5], self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8]]
+			m: [
+				self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2],
+				self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5],
+				self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8]
+			]
 		}
 	}
 
@@ -286,7 +317,13 @@ def Mat3: Add, Sub, Mul {
 		let o7 = other.m[7]
 		let o8 = other.m[8]
 		Mat3{
-			m: [s0 * o0 + s3 * o1 + s6 * o2, s1 * o0 + s4 * o1 + s7 * o2, s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5, s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5, s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8, s2 * o6 + s5 * o7 + s8 * o8]
+			m: [
+				s0 * o0 + s3 * o1 + s6 * o2, s1 * o0 + s4 * o1 + s7 * o2,
+				s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5,
+				s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5,
+				s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8,
+				s2 * o6 + s5 * o7 + s8 * o8
+			]
 		}
 	}
 }

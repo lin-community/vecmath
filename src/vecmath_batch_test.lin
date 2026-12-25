@@ -1,0 +1,317 @@
+@file:When(BuildTarget.IS_TEST)
+
+import core.math
+import std.testing
+
+fun BatchLcg(var state: U64) -> U64 {
+	state = state * 6364136223846793005u64 + 1442695040888963407u64
+	state
+}
+
+fun BatchRandF32(var state: U64, lo: F64, hi: F64) -> F32 {
+	let bits = BatchLcg(var state) >> 11u64
+	let u = bits as F64 / 9007199254740992.0
+	(lo + (hi - lo) * u) as F32
+}
+
+fun MakeF32List(n: I64, fill: F32) -> List[F32] {
+	var out: List[F32] = List[F32].WithCapacity(n)
+	var i: I64 = 0
+	for i < n {
+		out.Push(fill)
+		i += 1
+	}
+	out
+}
+
+fun FillRandomF32(var dst: List[F32], seedInit: U64) {
+	var seed = seedInit
+	var i: I64 = 0
+	for i < dst.Len() {
+		dst.Set(i, BatchRandF32(var seed, -50.0, 50.0))
+		i += 1
+	}
+}
+
+fun ApproxF32(a: F32, b: F32, eps: F64) -> Bool {
+	let da = a as F64
+	let db = b as F64
+	let diff = math.Abs(da - db)
+	let tol = eps * math.Max(1.0, math.Max(math.Abs(da), math.Abs(db)))
+	diff <= tol
+}
+
+@Test
+fun TestConcurrentReadOnlyBatchTransformRace(t: ^testing.Test) {
+	let mat = Mat4.FromTRS(Vec3.New(2.0, -3.0, 5.0), Quat.FromEuler(0.4, -0.8, 0.2), Vec3.New(1.5, 0.75, 2.0))
+	let count: I64 = 257
+	var sharedSrc = MakeF32List(count * 4, 0.0f32)
+	FillRandomF32(var sharedSrc, 0x1122334455667788u64)
+	let srcSlice = sharedSrc.AsSlice()
+
+	var workers: List[Task[I64]] = List[Task[I64]].New()
+	var w: I64 = 0
+	for w < 4 {
+		workers.Push(spawn {
+			var dst = MakeF32List(count * 4, 0.0f32)
+			var ok: I64 = 0
+			var iter: I64 = 0
+			for iter < 200 {
+				let n = TransformVec4BatchF32(mat, srcSlice, var dst, count)
+				if n == count {
+					ok += 1
+				}
+				iter += 1
+			}
+			ok
+		})
+		w += 1
+	}
+	var wi: I64 = 0
+	for wi < workers.Len() {
+		let got = workers[wi].Join()
+		t.Equal(got, 200, "worker completed all batch iterations")
+		wi += 1
+	}
+}
+
+@Test
+fun TestTransformPointsBatchF32AllTailsAndTiers(t: ^testing.Test) {
+	let lengths: Array[I64, 15] = [0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 1025]
+	let affine = Mat4.FromTRS(Vec3.New(3.0, -4.0, 7.0), Quat.FromEuler(0.35, -0.9, 0.15), Vec3.New(1.2, 2.5, 0.7))
+	let proj = Mat4.Perspective(DegToRad(60.0), 16.0 / 9.0, 0.5, 120.0) * Mat4.LookAt(Vec3.New(0.0, 2.0, 12.0), Vec3.Zero(), Vec3.UnitY())
+
+	var li: I64 = 0
+	for li < lengths.Len() {
+		let count = lengths[li]
+		let nFloats = count * 3
+		var src = MakeF32List(nFloats, 0.0f32)
+		FillRandomF32(var src, 0xA0B0C0D0E0F00001u64 + count as U64)
+
+		// Test both affine and projective matrices
+		var mi: I64 = 0
+		for mi < 2 {
+			let mat = if mi == 0 { affine } else { proj }
+			let isAffine = mi == 0
+			var dstDisp = MakeF32List(nFloats, -99.0f32)
+			var dstScalar = MakeF32List(nFloats, -99.0f32)
+			var dstVec16 = MakeF32List(nFloats, -99.0f32)
+			var dstAvx2 = MakeF32List(nFloats, -99.0f32)
+
+			let ret = TransformPointsBatchF32(mat, src.AsSlice(), var dstDisp, count)
+			t.Equal(ret, count, "TransformPointsBatchF32 return count")
+
+			if count > 0 {
+				let sSlice = src.AsSlice()
+				fixed (sSlice, dstScalar, dstVec16, dstAvx2) {
+					// SAFETY: all buffers allocated with `nFloats == count * 3` elements and pinned by `fixed`.
+					unsafe {
+						TransformPointsBatchPtrScalar(mat, sSlice.AsPtr(), dstScalar.AsPtr(), count, isAffine)
+						TransformPointsBatchPtrVec16(mat, sSlice.AsPtr(), dstVec16.AsPtr(), count, isAffine)
+						TransformPointsBatchPtrAvx2(mat, sSlice.AsPtr(), dstAvx2.AsPtr(), count, isAffine)
+					}
+				}
+			}
+
+			var i: I64 = 0
+			for i < count {
+				let base = i * 3
+				let refPt = mat.TransformPoint3(Vec3.New(src[base] as F64, src[base + 1] as F64, src[base + 2] as F64))
+				let rx = refPt.x as F32
+				let ry = refPt.y as F32
+				let rz = refPt.z as F32
+				t.Assert(
+					ApproxF32(dstDisp[base], rx, 1e-4) &&
+						ApproxF32(dstDisp[base + 1], ry, 1e-4) &&
+						ApproxF32(dstDisp[base + 2], rz, 1e-4),
+					"disp matches TransformPoint3"
+				)
+				t.Assert(
+					ApproxF32(dstScalar[base], rx, 1e-4) &&
+						ApproxF32(dstScalar[base + 1], ry, 1e-4) &&
+						ApproxF32(dstScalar[base + 2], rz, 1e-4),
+					"scalar matches TransformPoint3"
+				)
+				t.Assert(
+					ApproxF32(dstVec16[base], rx, 1e-4) &&
+						ApproxF32(dstVec16[base + 1], ry, 1e-4) &&
+						ApproxF32(dstVec16[base + 2], rz, 1e-4),
+					"vec16 matches TransformPoint3"
+				)
+				t.Assert(
+					ApproxF32(dstAvx2[base], rx, 1e-4) &&
+						ApproxF32(dstAvx2[base + 1], ry, 1e-4) &&
+						ApproxF32(dstAvx2[base + 2], rz, 1e-4),
+					"avx2 matches TransformPoint3"
+				)
+				i += 1
+			}
+			mi += 1
+		}
+		li += 1
+	}
+}
+
+@Test
+fun TestTransformVec4BatchF32AllTailsAndTiers(t: ^testing.Test) {
+	let lengths: Array[I64, 15] = [0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 1025]
+	let mat = Mat4.Perspective(DegToRad(55.0), 4.0 / 3.0, 0.1, 200.0) * Mat4.FromTRS(Vec3.New(-2.0, 1.5, -15.0), Quat.FromEuler(0.2, 0.6, -0.3), Vec3.New(1.1, 0.9, 1.4))
+
+	var li: I64 = 0
+	for li < lengths.Len() {
+		let count = lengths[li]
+		let nFloats = count * 4
+		var src = MakeF32List(nFloats, 0.0f32)
+		FillRandomF32(var src, 0x0123456789ABCDEFu64 + count as U64)
+
+		var dstDisp = MakeF32List(nFloats, -77.0f32)
+		var dstScalar = MakeF32List(nFloats, -77.0f32)
+		var dstVec16 = MakeF32List(nFloats, -77.0f32)
+		var dstAvx2 = MakeF32List(nFloats, -77.0f32)
+
+		let ret = TransformVec4BatchF32(mat, src.AsSlice(), var dstDisp, count)
+		t.Equal(ret, count, "TransformVec4BatchF32 return count")
+
+		if count > 0 {
+			let sSlice = src.AsSlice()
+			fixed (sSlice, dstScalar, dstVec16, dstAvx2) {
+				// SAFETY: all buffers allocated with `nFloats == count * 4` elements and pinned by `fixed`.
+				unsafe {
+					TransformVec4BatchPtrScalar(mat, sSlice.AsPtr(), dstScalar.AsPtr(), count)
+					TransformVec4BatchPtrVec16(mat, sSlice.AsPtr(), dstVec16.AsPtr(), count)
+					TransformVec4BatchPtrAvx2(mat, sSlice.AsPtr(), dstAvx2.AsPtr(), count)
+				}
+			}
+		}
+
+		var i: I64 = 0
+		for i < count {
+			let base = i * 4
+			let refV = mat.MulVec4(Vec4.New(src[base] as F64, src[base + 1] as F64, src[base + 2] as F64, src[base + 3] as F64))
+			let rx = refV.x as F32
+			let ry = refV.y as F32
+			let rz = refV.z as F32
+			let rw = refV.w as F32
+			t.Assert(
+				ApproxF32(dstDisp[base], rx, 1e-4) && ApproxF32(dstDisp[base + 1], ry, 1e-4) &&
+					ApproxF32(dstDisp[base + 2], rz, 1e-4) && ApproxF32(dstDisp[base + 3], rw, 1e-4),
+				"disp matches MulVec4"
+			)
+			t.Assert(
+				ApproxF32(dstScalar[base], rx, 1e-4) &&
+					ApproxF32(dstScalar[base + 1], ry, 1e-4) &&
+					ApproxF32(dstScalar[base + 2], rz, 1e-4) &&
+					ApproxF32(dstScalar[base + 3], rw, 1e-4),
+				"scalar matches MulVec4"
+			)
+			t.Assert(
+				ApproxF32(dstVec16[base], rx, 1e-4) &&
+					ApproxF32(dstVec16[base + 1], ry, 1e-4) &&
+					ApproxF32(dstVec16[base + 2], rz, 1e-4) &&
+					ApproxF32(dstVec16[base + 3], rw, 1e-4),
+				"vec16 matches MulVec4"
+			)
+			t.Assert(
+				ApproxF32(dstAvx2[base], rx, 1e-4) && ApproxF32(dstAvx2[base + 1], ry, 1e-4) &&
+					ApproxF32(dstAvx2[base + 2], rz, 1e-4) && ApproxF32(dstAvx2[base + 3], rw, 1e-4),
+				"avx2 matches MulVec4"
+			)
+			i += 1
+		}
+		li += 1
+	}
+}
+
+@Test
+fun TestPackF32IntoAndBoundsAdversarial(t: ^testing.Test) {
+	let m = Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])
+	let v3 = Vec3.New(-1.5, 2.25, 3.5)
+	let v4 = Vec4.New(4.0, -5.0, 6.0, 0.5)
+
+	var buf = MakeF32List(25, -1.0f32)
+	t.Assert(PackMat4F32Into(m, var buf, 2), "pack mat4 offset 2")
+	var k: I64 = 0
+	for k < 16 {
+		t.Assert(ApproxF32(buf[2 + k], m.m[k] as F32, 1e-6), "packed mat4 element")
+		k += 1
+	}
+	t.Assert(PackVec3F32Into(v3, var buf, 18), "pack vec3 offset 18")
+	t.Assert(
+		ApproxF32(buf[18], -1.5f32, 1e-6) && ApproxF32(buf[19], 2.25f32, 1e-6) && ApproxF32(buf[20], 3.5f32, 1e-6),
+		"packed vec3"
+	)
+	t.Assert(PackVec4F32Into(v4, var buf, 21), "pack vec4 exact fit at end")
+	t.Assert(ApproxF32(buf[21], 4.0f32, 1e-6) && ApproxF32(buf[24], 0.5f32, 1e-6), "packed vec4")
+	// Sentinel untouched
+	t.Assert(ApproxF32(buf[0], -1.0f32, 1e-6) && ApproxF32(buf[1], -1.0f32, 1e-6), "untouched prefix")
+
+	// Off-by-one, negative offset, overflow offset
+	t.Assert(!PackMat4F32Into(m, var buf, 10), "pack mat4 short by 1")
+	t.Assert(!PackMat4F32Into(m, var buf, -1), "pack mat4 neg offset")
+	t.Assert(!PackMat4F32Into(m, var buf, I64.MAX), "pack mat4 max offset")
+	t.Assert(!PackVec3F32Into(v3, var buf, 23), "pack vec3 short by 1")
+	t.Assert(!PackVec3F32Into(v3, var buf, -1), "pack vec3 neg offset")
+	t.Assert(!PackVec4F32Into(v4, var buf, 22), "pack vec4 short by 1")
+	t.Assert(!PackVec4F32Into(v4, var buf, -1), "pack vec4 neg offset")
+
+	// Batch invalid counts / short buffers leave dst untouched
+	var src = MakeF32List(11, 1.0f32)
+	var dst = MakeF32List(11, 42.0f32)
+	t.Equal(TransformPointsBatchF32(m, src.AsSlice(), var dst, -1), 0, "neg count points")
+	t.Equal(TransformPointsBatchF32(m, src.AsSlice(), var dst, 0), 0, "zero count points")
+	t.Equal(TransformPointsBatchF32(m, src.AsSlice(), var dst, 4), 0, "short buf points (11 < 12)")
+	t.Equal(TransformPointsBatchF32(m, src.AsSlice(), var dst, I64.MAX), 0, "overflow count points")
+	t.Assert(ApproxF32(dst[0], 42.0f32, 1e-6), "dst untouched on rejected points call")
+
+	t.Equal(TransformVec4BatchF32(m, src.AsSlice(), var dst, -1), 0, "neg count vec4")
+	t.Equal(TransformVec4BatchF32(m, src.AsSlice(), var dst, 3), 0, "short buf vec4 (11 < 12)")
+	t.Equal(TransformVec4BatchF32(m, src.AsSlice(), var dst, I64.MAX), 0, "overflow count vec4")
+	t.Assert(ApproxF32(dst[0], 42.0f32, 1e-6), "dst untouched on rejected vec4 call")
+}
+
+@Test
+fun TestBatchF32InPlaceAndProjectiveZeroWAndStress100k(t: ^testing.Test) {
+	let aff = Mat4.Translate(Vec3.New(10.0, -5.0, 2.0))
+	var pts = MakeF32List(33, 0.0f32)
+	FillRandomF32(var pts, 0x5555666677778888u64)
+	var expected = MakeF32List(33, 0.0f32)
+	_ = TransformPointsBatchF32(aff, pts.AsSlice(), var expected, 11)
+	// Exact in-place transform
+	let gotInPlace = TransformPointsBatchF32(aff, pts.AsSlice(), var pts, 11)
+	t.Equal(gotInPlace, 11, "in-place points count")
+	var i: I64 = 0
+	for i < 33 {
+		t.Assert(ApproxF32(pts[i], expected[i], 1e-5), "in-place matches out-of-place")
+		i += 1
+	}
+
+	// Projective w == 0 point produces finite output (no divide by zero)
+	let proj = Mat4.Perspective(DegToRad(90.0), 1.0, 1.0, 10.0)
+	var zeroW = MakeF32List(3, 0.0f32)
+	var zeroWOut = MakeF32List(3, -1.0f32)
+	t.Equal(TransformPointsBatchF32(proj, zeroW.AsSlice(), var zeroWOut, 1), 1, "proj w==0 count")
+	t.Assert(zeroWOut[0] == zeroWOut[0] && zeroWOut[1] == zeroWOut[1] && zeroWOut[2] == zeroWOut[2], "proj w==0 no NaN")
+
+	// Layer 3: 100,000-vertex transform stress check
+	let bigCount: I64 = 100000
+	var bigSrc = MakeF32List(bigCount * 3, 1.0f32)
+	var bigDst = MakeF32List(bigCount * 3, 0.0f32)
+	let bigN = TransformPointsBatchF32(aff, bigSrc.AsSlice(), var bigDst, bigCount)
+	t.Equal(bigN, bigCount, "100k points count")
+	t.Assert(
+		ApproxF32(bigDst[0], 11.0f32, 1e-5) && ApproxF32(bigDst[1], -4.0f32, 1e-5) && ApproxF32(bigDst[2], 3.0f32, 1e-5),
+		"100k first vertex"
+	)
+	let last = (bigCount - 1) * 3
+	t.Assert(
+		ApproxF32(bigDst[last], 11.0f32, 1e-5) && ApproxF32(bigDst[last + 1], -4.0f32, 1e-5) &&
+			ApproxF32(bigDst[last + 2], 3.0f32, 1e-5),
+		"100k last vertex"
+	)
+
+	var bigV4Src = MakeF32List(bigCount * 4, 1.0f32)
+	var bigV4Dst = MakeF32List(bigCount * 4, 0.0f32)
+	let bigV4N = TransformVec4BatchF32(aff, bigV4Src.AsSlice(), var bigV4Dst, bigCount)
+	t.Equal(bigV4N, bigCount, "100k vec4 count")
+	t.Assert(ApproxF32(bigV4Dst[0], 11.0f32, 1e-5) && ApproxF32(bigV4Dst[3], 1.0f32, 1e-5), "100k vec4 first")
+}

@@ -1,0 +1,330 @@
+//! Pure-Lin `@NoGC` 3D ray, plane, view frustum, bounding sphere, and capsule geometry primitives.
+
+@file:NoGC
+
+import core.math
+
+fun IsFiniteScalar(x: F64) -> Bool {
+	x == x && x >= -F64_MAX && x <= F64_MAX
+}
+
+fun IsFiniteVec3(v: Vec3) -> Bool {
+	IsFiniteScalar(v.x) && IsFiniteScalar(v.y) && IsFiniteScalar(v.z)
+}
+
+fun RayHit3Miss() -> RayHit3 {
+	RayHit3{
+		hit: false
+		distance: 0.0
+		point: Vec3.Zero()
+		normal: Vec3.Zero()
+	}
+}
+
+fun RayUnitDir(dir: Vec3) -> Vec3 {
+	if !IsFiniteVec3(dir) {
+		return Vec3.Zero()
+	}
+	let lenSq = dir.LenSq()
+	if !(lenSq > ZERO_LEN_SQ_EPS) || !IsFiniteScalar(lenSq) {
+		return Vec3.Zero()
+	}
+	if math.Abs(lenSq - 1.0) <= 1e-6 {
+		return dir
+	}
+	dir.Normalize()
+}
+
+/// 3D ray with origin and unit-length direction (`dir` normalized by `Ray3.New`).
+pub struct Ray3 {
+	pub origin: Vec3
+	pub dir: Vec3
+}
+
+/// 3D hit result returned by ray intersection queries.
+pub struct RayHit3 {
+	pub hit: Bool
+	pub distance: F64
+	pub point: Vec3
+	pub normal: Vec3
+}
+
+/// 3D plane defined by unit normal `normal` and signed distance offset `d` (`normal.Dot(p) + d == 0`).
+pub struct Plane3 {
+	pub normal: Vec3
+	pub d: F64
+}
+
+/// Six-plane view frustum extracted from a column-major `viewProj` matrix (Gribb-Hartmann).
+/// Order: `[left, right, bottom, top, near, far]`.
+pub struct Frustum3 {
+	pub planes: Array[Plane3, 6]
+}
+
+/// 3D bounding sphere.
+pub struct BoundingSphere {
+	pub center: Vec3
+	pub radius: F64
+}
+
+/// 3D capsule segment between endpoints `a` and `b` with radius `radius`.
+pub struct Capsule3 {
+	pub a: Vec3
+	pub b: Vec3
+	pub radius: F64
+}
+
+def Plane3 {
+	/// Constructs a `Plane3` from `normal` and offset `d` (`normal.Dot(p) + d == 0`).
+	pub fun New(normal: Vec3, d: F64) -> Plane3 {
+		Plane3{ normal: normal; d: d }
+	}
+
+	/// Constructs a normalized `Plane3` passing through `point` with surface `normal`.
+	pub fun FromPointNormal(point: Vec3, normal: Vec3) -> Plane3 {
+		let n = normal.Normalize()
+		if n.LenSq() <= ZERO_LEN_SQ_EPS {
+			return Plane3{ normal: Vec3.Zero(); d: 0.0 }
+		}
+		Plane3{ normal: n; d: -n.Dot(point) }
+	}
+
+	/// Returns an equivalent plane with unit-length `normal`, or a zero plane if degenerate.
+	pub fun Normalize(self) -> Plane3 {
+		if !IsFiniteVec3(self.normal) || !IsFiniteScalar(self.d) {
+			return Plane3{ normal: Vec3.Zero(); d: 0.0 }
+		}
+		let len = self.normal.Len()
+		if !(len > ZERO_LEN_EPS) || !IsFiniteScalar(len) {
+			return Plane3{ normal: Vec3.Zero(); d: 0.0 }
+		}
+		let inv = 1.0 / len
+		Plane3{ normal: self.normal.Scale(inv); d: self.d * inv }
+	}
+
+	/// Returns the signed distance from `self` to `point` (positive on the `normal` side).
+	pub fun SignedDistance(self, point: Vec3) -> F64 {
+		self.normal.Dot(point) + self.d
+	}
+}
+
+def BoundingSphere {
+	/// Constructs a `BoundingSphere` centered at `center` with `radius`.
+	pub fun New(center: Vec3, radius: F64) -> BoundingSphere {
+		BoundingSphere{ center: center; radius: radius }
+	}
+
+	/// Returns `true` if `p` lies inside or on the surface of `self`.
+	pub fun ContainsPoint(self, p: Vec3) -> Bool {
+		if !(self.radius >= 0.0) || !IsFiniteScalar(self.radius) || !IsFiniteVec3(self.center) || !IsFiniteVec3(p) {
+			return false
+		}
+		self.center.Distance(p) <= self.radius
+	}
+
+	/// Returns `true` if `self` and `other` overlap or touch.
+	pub fun IntersectsSphere(self, other: BoundingSphere) -> Bool {
+		if !(self.radius >= 0.0) || !(other.radius >= 0.0) || !IsFiniteScalar(self.radius) ||
+				!IsFiniteScalar(other.radius) {
+			return false
+		}
+		if !IsFiniteVec3(self.center) || !IsFiniteVec3(other.center) {
+			return false
+		}
+		self.center.Distance(other.center) <= self.radius + other.radius
+	}
+
+	/// Returns `true` if `self` overlaps or touches axis-aligned box `box3`.
+	pub fun IntersectsAabb(self, box3: Aabb3) -> Bool {
+		if !(self.radius >= 0.0) || !IsFiniteScalar(self.radius) || !IsFiniteVec3(self.center) {
+			return false
+		}
+		if !IsFiniteVec3(box3.min) || !IsFiniteVec3(box3.max) {
+			return false
+		}
+		if box3.min.x > box3.max.x || box3.min.y > box3.max.y || box3.min.z > box3.max.z {
+			return false
+		}
+		let closest = box3.ClosestPoint(self.center)
+		closest.Distance(self.center) <= self.radius
+	}
+}
+
+fun ClosestPointsOnSegments(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) -> struct(Vec3, Vec3) {
+	let d1 = q1.Sub(p1)
+	let d2 = q2.Sub(p2)
+	let r = p1.Sub(p2)
+	let a = d1.Dot(d1)
+	let e = d2.Dot(d2)
+	let f = d2.Dot(r)
+
+	var s: F64 = 0.0
+	var t: F64 = 0.0
+	if a <= ZERO_LEN_SQ_EPS && e <= ZERO_LEN_SQ_EPS {
+		return .(p1, p2)
+	}
+	if a <= ZERO_LEN_SQ_EPS {
+		s = 0.0
+		t = Clamp(f / e, 0.0, 1.0)
+	} else {
+		let c = d1.Dot(r)
+		if e <= ZERO_LEN_SQ_EPS {
+			t = 0.0
+			s = Clamp(-c / a, 0.0, 1.0)
+		} else {
+			let b = d1.Dot(d2)
+			let denom = a * e - b * b
+			if denom > ZERO_LEN_SQ_EPS {
+				s = Clamp((b * f - c * e) / denom, 0.0, 1.0)
+			} else {
+				s = 0.0
+			}
+			t = (b * s + f) / e
+			if t < 0.0 {
+				t = 0.0
+				s = Clamp(-c / a, 0.0, 1.0)
+			} else if t > 1.0 {
+				t = 1.0
+				s = Clamp((b - c) / a, 0.0, 1.0)
+			}
+		}
+	}
+	.(p1.Add(d1.Scale(s)), p2.Add(d2.Scale(t)))
+}
+
+def Capsule3 {
+	/// Constructs a `Capsule3` between endpoints `a` and `b` with `radius`.
+	pub fun New(a: Vec3, b: Vec3, radius: F64) -> Capsule3 {
+		Capsule3{ a: a; b: b; radius: radius }
+	}
+
+	/// Returns the point on segment `[a, b]` closest to `p`.
+	pub fun ClosestPointOnSegment(self, p: Vec3) -> Vec3 {
+		let ab = self.b.Sub(self.a)
+		let lenSq = ab.LenSq()
+		if !(lenSq > ZERO_LEN_SQ_EPS) || !IsFiniteScalar(lenSq) {
+			return self.a
+		}
+		let t = Clamp(p.Sub(self.a).Dot(ab) / lenSq, 0.0, 1.0)
+		self.a.Add(ab.Scale(t))
+	}
+
+	/// Returns `true` if `p` lies inside or on the surface of `self`.
+	pub fun ContainsPoint(self, p: Vec3) -> Bool {
+		if !(self.radius >= 0.0) || !IsFiniteScalar(self.radius) || !IsFiniteVec3(self.a) ||
+				!IsFiniteVec3(self.b) || !IsFiniteVec3(p) {
+			return false
+		}
+		self.ClosestPointOnSegment(p).Distance(p) <= self.radius
+	}
+
+	/// Returns `true` if `self` overlaps or touches `sphere`.
+	pub fun IntersectsSphere(self, sphere: BoundingSphere) -> Bool {
+		if !(self.radius >= 0.0) || !(sphere.radius >= 0.0) || !IsFiniteScalar(self.radius) ||
+				!IsFiniteScalar(sphere.radius) {
+			return false
+		}
+		if !IsFiniteVec3(self.a) || !IsFiniteVec3(self.b) || !IsFiniteVec3(sphere.center) {
+			return false
+		}
+		self.ClosestPointOnSegment(sphere.center).Distance(sphere.center) <= self.radius + sphere.radius
+	}
+
+	/// Returns `true` if `self` overlaps or touches `other`.
+	pub fun IntersectsCapsule(self, other: Capsule3) -> Bool {
+		if !(self.radius >= 0.0) || !(other.radius >= 0.0) || !IsFiniteScalar(self.radius) ||
+				!IsFiniteScalar(other.radius) {
+			return false
+		}
+		if !IsFiniteVec3(self.a) || !IsFiniteVec3(self.b) || !IsFiniteVec3(other.a) || !IsFiniteVec3(other.b) {
+			return false
+		}
+		let pair = ClosestPointsOnSegments(self.a, self.b, other.a, other.b)
+		pair.0.Distance(pair.1) <= self.radius + other.radius
+	}
+}
+
+def Frustum3 {
+	/// Extracts planes for OpenGL NDC `z` in `[-1, 1]` (`Mat4.Perspective`).
+	pub fun FromViewProj(viewProj: Mat4) -> Frustum3 {
+		let r0 = viewProj.Row(0)
+		let r1 = viewProj.Row(1)
+		let r2 = viewProj.Row(2)
+		let r3 = viewProj.Row(3)
+		let left = Plane3.New(r3.Add(r0).Truncate(), r3.w + r0.w).Normalize()
+		let right = Plane3.New(r3.Sub(r0).Truncate(), r3.w - r0.w).Normalize()
+		let bottom = Plane3.New(r3.Add(r1).Truncate(), r3.w + r1.w).Normalize()
+		let top = Plane3.New(r3.Sub(r1).Truncate(), r3.w - r1.w).Normalize()
+		let near = Plane3.New(r3.Add(r2).Truncate(), r3.w + r2.w).Normalize()
+		let far = Plane3.New(r3.Sub(r2).Truncate(), r3.w - r2.w).Normalize()
+		Frustum3{ planes: [left, right, bottom, top, near, far] }
+	}
+
+	/// Extracts planes for WebGPU/Vulkan NDC `z` in `[0, 1]` (`Mat4.PerspectiveZO`).
+	pub fun FromViewProjZO(viewProj: Mat4) -> Frustum3 {
+		let r0 = viewProj.Row(0)
+		let r1 = viewProj.Row(1)
+		let r2 = viewProj.Row(2)
+		let r3 = viewProj.Row(3)
+		let left = Plane3.New(r3.Add(r0).Truncate(), r3.w + r0.w).Normalize()
+		let right = Plane3.New(r3.Sub(r0).Truncate(), r3.w - r0.w).Normalize()
+		let bottom = Plane3.New(r3.Add(r1).Truncate(), r3.w + r1.w).Normalize()
+		let top = Plane3.New(r3.Sub(r1).Truncate(), r3.w - r1.w).Normalize()
+		let near = Plane3.New(r2.Truncate(), r2.w).Normalize()
+		let far = Plane3.New(r3.Sub(r2).Truncate(), r3.w - r2.w).Normalize()
+		Frustum3{ planes: [left, right, bottom, top, near, far] }
+	}
+
+	/// Returns `true` if `p` lies inside or on the boundary of all six frustum planes.
+	pub fun ContainsPoint(self, p: Vec3) -> Bool {
+		if !IsFiniteVec3(p) {
+			return false
+		}
+		var i: I64 = 0
+		for i < 6 {
+			if !(self.planes[i].SignedDistance(p) >= 0.0) {
+				return false
+			}
+			i += 1
+		}
+		true
+	}
+
+	/// Returns `true` if bounding sphere `s` is not completely outside any frustum plane.
+	pub fun IntersectsSphere(self, s: BoundingSphere) -> Bool {
+		if !(s.radius >= 0.0) || !IsFiniteScalar(s.radius) || !IsFiniteVec3(s.center) {
+			return false
+		}
+		var i: I64 = 0
+		for i < 6 {
+			if !(self.planes[i].SignedDistance(s.center) >= -s.radius) {
+				return false
+			}
+			i += 1
+		}
+		true
+	}
+
+	/// Conservative p-vertex frustum-AABB test (no false negatives for boxes inside the frustum).
+	pub fun IntersectsAabb(self, box3: Aabb3) -> Bool {
+		if !IsFiniteVec3(box3.min) || !IsFiniteVec3(box3.max) {
+			return false
+		}
+		if box3.min.x > box3.max.x || box3.min.y > box3.max.y || box3.min.z > box3.max.z {
+			return false
+		}
+		var i: I64 = 0
+		for i < 6 {
+			let pl = self.planes[i]
+			let n = pl.normal
+			let px = if n.x >= 0.0 { box3.max.x } else { box3.min.x }
+			let py = if n.y >= 0.0 { box3.max.y } else { box3.min.y }
+			let pz = if n.z >= 0.0 { box3.max.z } else { box3.min.z }
+			if !(n.x * px + n.y * py + n.z * pz + pl.d >= 0.0) {
+				return false
+			}
+			i += 1
+		}
+		true
+	}
+}

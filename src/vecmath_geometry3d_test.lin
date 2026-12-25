@@ -1,0 +1,351 @@
+@file:When(BuildTarget.IS_TEST)
+
+import core.math
+import std.testing
+
+fun GeoLcg(var state: U64) -> U64 {
+	state = state * 6364136223846793005u64 + 1442695040888963407u64
+	state
+}
+
+fun GeoRandF64(var state: U64, lo: F64, hi: F64) -> F64 {
+	let bits = GeoLcg(var state) >> 11u64
+	let u = bits as F64 / 9007199254740992.0
+	lo + (hi - lo) * u
+}
+
+@Test
+fun TestPlane3BasicsAndRayIntersect(t: ^testing.Test) {
+	let p = Plane3.FromPointNormal(Vec3.New(0.0, 2.0, 0.0), Vec3.New(0.0, 5.0, 0.0))
+	t.Assert(ApproxEqEps(p.normal.Len(), 1.0, 1e-12), "Plane3 normalized")
+	t.Assert(ApproxEqEps(p.SignedDistance(Vec3.New(3.0, 2.0, -7.0)), 0.0, 1e-12), "on plane")
+	t.Assert(ApproxEqEps(p.SignedDistance(Vec3.New(0.0, 5.0, 0.0)), 3.0, 1e-12), "positive side")
+	t.Assert(ApproxEqEps(p.SignedDistance(Vec3.New(0.0, -1.0, 0.0)), -3.0, 1e-12), "negative side")
+
+	let raw = Plane3.New(Vec3.New(0.0, 2.0, 0.0), -4.0)
+	let norm = raw.Normalize()
+	t.Assert(ApproxEqEps(norm.d, -2.0, 1e-12), "Plane3.Normalize scales d")
+
+	let rDown = Ray3.New(Vec3.New(1.0, 6.0, -2.0), Vec3.New(0.0, -2.0, 0.0))
+	let h = rDown.IntersectPlane(raw)
+	t.Assert(h.hit, "ray hits plane")
+	t.Assert(ApproxEqEps(h.distance, 4.0, 1e-12), "plane hit distance")
+	t.Assert(h.point.ApproxEqEps(Vec3.New(1.0, 2.0, -2.0), 1e-12), "plane hit point")
+	t.Assert(h.normal.ApproxEqEps(Vec3.UnitY(), 1e-12), "plane hit normal faces ray")
+
+	let rBack = Ray3.New(Vec3.New(1.0, 6.0, -2.0), Vec3.UnitY())
+	t.Assert(!rBack.IntersectPlane(p).hit, "plane behind origin misses")
+
+	let rPar = Ray3.New(Vec3.New(0.0, 5.0, 0.0), Vec3.UnitX())
+	t.Assert(!rPar.IntersectPlane(p).hit, "parallel ray misses")
+
+	let zeroPlane = Plane3.New(Vec3.Zero(), 1.0)
+	t.Assert(zeroPlane.Normalize().normal.ApproxEq(Vec3.Zero()), "zero plane normalize safe")
+	t.Assert(!rDown.IntersectPlane(zeroPlane).hit, "zero plane ray miss")
+}
+
+@Test
+fun TestBoundingSphereAndRayIntersect(t: ^testing.Test) {
+	let s = BoundingSphere.New(Vec3.New(0.0, 0.0, -5.0), 2.0)
+	t.Assert(s.ContainsPoint(Vec3.New(0.0, 0.0, -5.0)), "center inside")
+	t.Assert(s.ContainsPoint(Vec3.New(2.0, 0.0, -5.0)), "surface inside")
+	t.Assert(!s.ContainsPoint(Vec3.New(2.1, 0.0, -5.0)), "outside")
+
+	let s2 = BoundingSphere.New(Vec3.New(3.5, 0.0, -5.0), 1.5)
+	let s3 = BoundingSphere.New(Vec3.New(5.0, 0.0, -5.0), 1.0)
+	t.Assert(s.IntersectsSphere(s2), "touching spheres intersect")
+	t.Assert(!s.IntersectsSphere(s3), "disjoint spheres")
+
+	let boxHit = Aabb3.New(Vec3.New(1.9, -1.0, -6.0), Vec3.New(4.0, 1.0, -4.0))
+	let boxMiss = Aabb3.New(Vec3.New(2.1, -1.0, -6.0), Vec3.New(4.0, 1.0, -4.0))
+	t.Assert(s.IntersectsAabb(boxHit), "sphere intersects aabb")
+	t.Assert(!s.IntersectsAabb(boxMiss), "sphere misses aabb")
+
+	let ray = Ray3.New(Vec3.Zero(), Vec3.New(0.0, 0.0, -1.0))
+	let h = ray.IntersectSphere(s)
+	t.Assert(h.hit, "ray hits sphere")
+	t.Assert(ApproxEqEps(h.distance, 3.0, 1e-12), "sphere distance")
+	t.Assert(h.point.ApproxEqEps(Vec3.New(0.0, 0.0, -3.0), 1e-12), "sphere hit point")
+	t.Assert(h.normal.ApproxEqEps(Vec3.UnitZ(), 1e-12), "sphere hit normal")
+
+	// Origin inside sphere returns exit hit on surface
+	let rIn = Ray3.New(Vec3.New(0.0, 0.0, -5.0), Vec3.UnitX())
+	let hIn = rIn.IntersectSphere(s)
+	t.Assert(hIn.hit, "ray from inside hits exit")
+	t.Assert(ApproxEqEps(hIn.distance, 2.0, 1e-12), "inside exit distance")
+	t.Assert(hIn.point.ApproxEqEps(Vec3.New(2.0, 0.0, -5.0), 1e-12), "inside exit point")
+	t.Assert(hIn.normal.ApproxEqEps(Vec3.UnitX(), 1e-12), "inside exit normal")
+
+	// Miss behind origin
+	let rAway = Ray3.New(Vec3.Zero(), Vec3.UnitZ())
+	t.Assert(!rAway.IntersectSphere(s).hit, "sphere behind origin misses")
+}
+
+@Test
+fun TestRayIntersectAabb(t: ^testing.Test) {
+	let box3 = Aabb3.New(Vec3.New(-1.0, -2.0, -3.0), Vec3.New(1.0, 2.0, 3.0))
+	let rFront = Ray3.New(Vec3.New(0.0, 0.0, 10.0), Vec3.New(0.0, 0.0, -1.0))
+	let h = rFront.IntersectAabb(box3)
+	t.Assert(h.hit, "ray hits aabb")
+	t.Assert(ApproxEqEps(h.distance, 7.0, 1e-12), "aabb entry distance")
+	t.Assert(h.point.ApproxEqEps(Vec3.New(0.0, 0.0, 3.0), 1e-12), "aabb entry point")
+	t.Assert(h.normal.ApproxEqEps(Vec3.UnitZ(), 1e-12), "aabb entry normal")
+
+	// Axis-parallel miss outside slab
+	let rParMiss = Ray3.New(Vec3.New(2.0, 0.0, 10.0), Vec3.New(0.0, 0.0, -1.0))
+	t.Assert(!rParMiss.IntersectAabb(box3).hit, "parallel ray outside slab misses")
+
+	// Origin strictly inside box exits along +X face
+	let rIn = Ray3.New(Vec3.Zero(), Vec3.UnitX())
+	let hIn = rIn.IntersectAabb(box3)
+	t.Assert(hIn.hit, "inside aabb exit hit")
+	t.Assert(ApproxEqEps(hIn.distance, 1.0, 1e-12), "inside aabb exit distance")
+	t.Assert(hIn.normal.ApproxEqEps(Vec3.UnitX(), 1e-12), "inside aabb exit normal")
+
+	// Behind box misses
+	let rBehind = Ray3.New(Vec3.New(0.0, 0.0, 10.0), Vec3.UnitZ())
+	t.Assert(!rBehind.IntersectAabb(box3).hit, "aabb behind ray misses")
+}
+
+@Test
+fun TestCapsule3AndRayIntersect(t: ^testing.Test) {
+	let cap = Capsule3.New(Vec3.New(0.0, -2.0, 0.0), Vec3.New(0.0, 2.0, 0.0), 1.0)
+	t.Assert(
+		cap.ClosestPointOnSegment(Vec3.New(3.0, 0.5, 0.0)).ApproxEqEps(Vec3.New(0.0, 0.5, 0.0), 1e-12),
+		"closest mid"
+	)
+	t.Assert(
+		cap.ClosestPointOnSegment(Vec3.New(0.0, 5.0, 0.0)).ApproxEqEps(Vec3.New(0.0, 2.0, 0.0), 1e-12),
+		"closest top"
+	)
+	t.Assert(cap.ContainsPoint(Vec3.New(0.5, 0.0, 0.5)), "point inside body")
+	t.Assert(cap.ContainsPoint(Vec3.New(0.0, 2.9, 0.0)), "point inside cap")
+	t.Assert(!cap.ContainsPoint(Vec3.New(0.0, 3.1, 0.0)), "point outside cap")
+
+	t.Assert(cap.IntersectsSphere(BoundingSphere.New(Vec3.New(1.8, 0.0, 0.0), 1.0)), "cap-sphere hit")
+	t.Assert(!cap.IntersectsSphere(BoundingSphere.New(Vec3.New(2.2, 0.0, 0.0), 1.0)), "cap-sphere miss")
+
+	let cap2 = Capsule3.New(Vec3.New(1.5, -1.0, -1.0), Vec3.New(1.5, -1.0, 1.0), 0.6)
+	let capFar = Capsule3.New(Vec3.New(4.0, -1.0, -1.0), Vec3.New(4.0, -1.0, 1.0), 0.6)
+	t.Assert(cap.IntersectsCapsule(cap2), "cap-cap hit")
+	t.Assert(!cap.IntersectsCapsule(capFar), "cap-cap miss")
+
+	// Ray hits cylinder body
+	let rBody = Ray3.New(Vec3.New(5.0, 0.5, 0.0), Vec3.New(-1.0, 0.0, 0.0))
+	let hBody = rBody.IntersectCapsule(cap)
+	t.Assert(hBody.hit, "ray hits capsule body")
+	t.Assert(ApproxEqEps(hBody.distance, 4.0, 1e-12), "body distance")
+	t.Assert(hBody.normal.ApproxEqEps(Vec3.UnitX(), 1e-12), "body normal")
+
+	// Ray hits top hemisphere cap along axis
+	let rTop = Ray3.New(Vec3.New(0.0, 6.0, 0.0), Vec3.New(0.0, -1.0, 0.0))
+	let hTop = rTop.IntersectCapsule(cap)
+	t.Assert(hTop.hit, "ray hits capsule top cap")
+	t.Assert(ApproxEqEps(hTop.distance, 3.0, 1e-12), "top cap distance")
+	t.Assert(hTop.point.ApproxEqEps(Vec3.New(0.0, 3.0, 0.0), 1e-12), "top cap point")
+	t.Assert(hTop.normal.ApproxEqEps(Vec3.UnitY(), 1e-12), "top cap normal")
+
+	// Degenerate zero-length capsule acts like a sphere
+	let degCap = Capsule3.New(Vec3.New(0.0, 0.0, -5.0), Vec3.New(0.0, 0.0, -5.0), 1.5)
+	let rDeg = Ray3.New(Vec3.Zero(), Vec3.New(0.0, 0.0, -1.0))
+	let hDeg = rDeg.IntersectCapsule(degCap)
+	t.Assert(hDeg.hit, "degenerate capsule hit")
+	t.Assert(ApproxEqEps(hDeg.distance, 3.5, 1e-12), "degenerate capsule distance")
+	t.Assert(degCap.ClosestPointOnSegment(Vec3.New(1.0, 2.0, 3.0)).ApproxEq(degCap.a), "degenerate closest point")
+
+	// Origin inside capsule returns exit hit on surface
+	let rIn = Ray3.New(Vec3.Zero(), Vec3.UnitZ())
+	let hIn = rIn.IntersectCapsule(cap)
+	t.Assert(hIn.hit, "origin inside capsule exits")
+	t.Assert(ApproxEqEps(hIn.distance, 1.0, 1e-12), "inside capsule exit dist")
+}
+
+@Test
+fun TestFrustum3GLAndZODifferentialNoFalseNegatives(t: ^testing.Test) {
+	let view = Mat4.LookAt(Vec3.New(0.0, 0.0, 10.0), Vec3.Zero(), Vec3.UnitY())
+	let projGL = Mat4.Perspective(DegToRad(60.0), 16.0 / 9.0, 1.0, 50.0)
+	let projZO = Mat4.PerspectiveZO(DegToRad(60.0), 16.0 / 9.0, 1.0, 50.0)
+	let vpGL = projGL * view
+	let vpZO = projZO * view
+	let fGL = Frustum3.FromViewProj(vpGL)
+	let fZO = Frustum3.FromViewProjZO(vpZO)
+
+	// Known points relative to camera at z=10 looking down -Z (near at z=9, far at z=-40)
+	t.Assert(fGL.ContainsPoint(Vec3.New(0.0, 0.0, 0.0)), "GL origin inside")
+	t.Assert(fZO.ContainsPoint(Vec3.New(0.0, 0.0, 0.0)), "ZO origin inside")
+	t.Assert(fGL.ContainsPoint(Vec3.New(0.0, 0.0, 8.9)), "GL just past near")
+	t.Assert(fZO.ContainsPoint(Vec3.New(0.0, 0.0, 8.9)), "ZO just past near")
+	t.Assert(!fGL.ContainsPoint(Vec3.New(0.0, 0.0, 9.1)), "GL in front of near")
+	t.Assert(!fZO.ContainsPoint(Vec3.New(0.0, 0.0, 9.1)), "ZO in front of near")
+	t.Assert(!fGL.ContainsPoint(Vec3.New(0.0, 0.0, -40.5)), "GL past far")
+	t.Assert(!fZO.ContainsPoint(Vec3.New(0.0, 0.0, -40.5)), "ZO past far")
+
+	// Sphere tests
+	t.Assert(fGL.IntersectsSphere(BoundingSphere.New(Vec3.New(0.0, 0.0, 9.5), 1.0)), "sphere crosses near")
+	t.Assert(!fGL.IntersectsSphere(BoundingSphere.New(Vec3.New(0.0, 0.0, 15.0), 1.0)), "sphere behind camera")
+
+	// Differential test: 200 random AABBs/spheres, zero false negatives vs NDC corner projection
+	var seed: U64 = 0xCAFEBABE12345678u64
+	var i: I64 = 0
+	for i < 200 {
+		let cx = GeoRandF64(var seed, -30.0, 30.0)
+		let cy = GeoRandF64(var seed, -25.0, 25.0)
+		let cz = GeoRandF64(var seed, -55.0, 18.0)
+		let hx = GeoRandF64(var seed, 0.2, 4.0)
+		let hy = GeoRandF64(var seed, 0.2, 4.0)
+		let hz = GeoRandF64(var seed, 0.2, 4.0)
+		let box3 = Aabb3.FromCenterHalfExtents(Vec3.New(cx, cy, cz), Vec3.New(hx, hy, hz))
+
+		// If ANY corner is strictly inside OpenGL NDC [-1,1]^3, Frustum3 MUST NOT cull it.
+		var anyInGL = false
+		var anyInZO = false
+		var cIdx: I64 = 0
+		for cIdx < 8 {
+			let corner = Vec3.New(
+				if (cIdx & 1) == 0 {
+					box3.min.x
+				} else {
+					box3.max.x
+				},
+				if (cIdx & 2) == 0 {
+					box3.min.y
+				} else {
+					box3.max.y
+				},
+				if (cIdx & 4) == 0 {
+					box3.min.z
+				} else {
+					box3.max.z
+				}
+			)
+			let glClip = vpGL.MulVec4(corner.Extend(1.0))
+			if glClip.w > 0.0 && glClip.x >= -glClip.w && glClip.x <= glClip.w &&
+					glClip.y >= -glClip.w && glClip.y <= glClip.w && glClip.z >= -glClip.w &&
+					glClip.z <= glClip.w {
+				anyInGL = true
+			}
+			let zoClip = vpZO.MulVec4(corner.Extend(1.0))
+			if zoClip.w > 0.0 && zoClip.x >= -zoClip.w && zoClip.x <= zoClip.w &&
+					zoClip.y >= -zoClip.w && zoClip.y <= zoClip.w && zoClip.z >= 0.0 &&
+					zoClip.z <= zoClip.w {
+				anyInZO = true
+			}
+			cIdx += 1
+		}
+		if anyInGL {
+			t.Assert(fGL.IntersectsAabb(box3), "GL frustum must not falsely cull visible AABB")
+			t.Assert(
+				fGL.IntersectsSphere(BoundingSphere.New(box3.Center(), box3.HalfExtents().Len())),
+				"GL frustum must not falsely cull enclosing sphere"
+			)
+		}
+		if anyInZO {
+			t.Assert(fZO.IntersectsAabb(box3), "ZO frustum must not falsely cull visible AABB")
+			t.Assert(
+				fZO.IntersectsSphere(BoundingSphere.New(box3.Center(), box3.HalfExtents().Len())),
+				"ZO frustum must not falsely cull enclosing sphere"
+			)
+		}
+		i += 1
+	}
+}
+
+@Test
+fun TestGeometry3DAdversarialNaNInfDegenerate(t: ^testing.Test) {
+	let nan = 0.0 / 0.0
+	let inf = 1.0 / 0.0
+	let nanVec = Vec3.New(nan, 0.0, 0.0)
+	let infVec = Vec3.New(0.0, inf, 0.0)
+
+	let zeroRay = Ray3.New(Vec3.Zero(), Vec3.Zero())
+	let nanRay = Ray3.New(nanVec, Vec3.UnitX())
+	let nanDirRay = Ray3.New(Vec3.Zero(), nanVec)
+	let infRay = Ray3.New(Vec3.Zero(), infVec)
+	let plane = Plane3.FromPointNormal(Vec3.Zero(), Vec3.UnitY())
+	let sphere = BoundingSphere.New(Vec3.Zero(), 1.0)
+	let negSphere = BoundingSphere.New(Vec3.Zero(), -1.0)
+	let box3 = Aabb3.New(Vec3.New(-1.0, -1.0, -1.0), Vec3.New(1.0, 1.0, 1.0))
+	let cap = Capsule3.New(Vec3.Zero(), Vec3.UnitY(), 1.0)
+	let negCap = Capsule3.New(Vec3.Zero(), Vec3.UnitY(), -0.5)
+
+	t.Assert(!zeroRay.IntersectPlane(plane).hit, "zero dir vs plane")
+	t.Assert(!zeroRay.IntersectSphere(sphere).hit, "zero dir vs sphere")
+	t.Assert(!zeroRay.IntersectAabb(box3).hit, "zero dir vs aabb")
+	t.Assert(!zeroRay.IntersectCapsule(cap).hit, "zero dir vs capsule")
+
+	t.Assert(!nanRay.IntersectPlane(plane).hit, "nan origin vs plane")
+	t.Assert(!nanRay.IntersectSphere(sphere).hit, "nan origin vs sphere")
+	t.Assert(!nanRay.IntersectAabb(box3).hit, "nan origin vs aabb")
+	t.Assert(!nanRay.IntersectCapsule(cap).hit, "nan origin vs capsule")
+
+	t.Assert(!nanDirRay.IntersectSphere(sphere).hit, "nan dir vs sphere")
+	t.Assert(!infRay.IntersectAabb(box3).hit, "inf dir vs aabb")
+
+	let normalRay = Ray3.New(Vec3.New(0.0, 0.0, 5.0), Vec3.New(0.0, 0.0, -1.0))
+	t.Assert(!normalRay.IntersectSphere(negSphere).hit, "neg radius sphere ray miss")
+	t.Assert(!negSphere.ContainsPoint(Vec3.Zero()), "neg radius sphere contains false")
+	t.Assert(!negSphere.IntersectsSphere(sphere), "neg radius sphere intersect false")
+	t.Assert(!negSphere.IntersectsAabb(box3), "neg radius sphere aabb false")
+	t.Assert(!normalRay.IntersectCapsule(negCap).hit, "neg radius capsule ray miss")
+	t.Assert(!negCap.ContainsPoint(Vec3.Zero()), "neg radius capsule contains false")
+	t.Assert(!negCap.IntersectsSphere(sphere), "neg radius capsule sphere false")
+	t.Assert(!negCap.IntersectsCapsule(cap), "neg radius capsule cap false")
+
+	// Parallel almost-zero denom plane ray
+	let nearPar = Ray3.New(Vec3.New(0.0, 1.0, 0.0), Vec3.New(1.0, 1e-16, 0.0))
+	t.Assert(!nearPar.IntersectPlane(plane).hit, "near-parallel ray misses safely")
+
+	// Frustum rejects NaN/Inf/neg-radius inputs
+	let f = Frustum3.FromViewProj(Mat4.Perspective(DegToRad(60.0), 1.0, 0.1, 100.0))
+	t.Assert(!f.ContainsPoint(nanVec), "frustum rejects NaN point")
+	t.Assert(!f.ContainsPoint(infVec), "frustum rejects Inf point")
+	t.Assert(!f.IntersectsSphere(negSphere), "frustum rejects neg radius sphere")
+	t.Assert(!f.IntersectsSphere(BoundingSphere.New(nanVec, 1.0)), "frustum rejects NaN sphere")
+	t.Assert(!f.IntersectsAabb(Aabb3{ min: nanVec; max: Vec3.One() }), "frustum rejects NaN aabb")
+	t.Assert(!f.IntersectsAabb(Aabb3{ min: Vec3.One(); max: Vec3.Zero() }), "frustum rejects inverted aabb")
+}
+
+@Test
+fun TestMat4MulF64x4FmaDifferential(t: ^testing.Test) {
+	var seed: U64 = 0xDEADBEEF01234567u64
+	var i: I64 = 0
+	for i < 500 {
+		let a = Mat4.FromTRS(
+			Vec3.New(
+				GeoRandF64(var seed, -50.0, 50.0),
+				GeoRandF64(var seed, -50.0, 50.0),
+				GeoRandF64(var seed, -50.0, 50.0)
+			),
+			Quat.FromEuler(GeoRandF64(var seed, -PI, PI), GeoRandF64(var seed, -PI, PI), GeoRandF64(var seed, -PI, PI)),
+			Vec3.New(GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0))
+		)
+		let b = if (i & 1) == 0 {
+			Mat4.Perspective(
+				GeoRandF64(var seed, 0.3, 2.0),
+				GeoRandF64(var seed, 0.5, 2.5),
+				GeoRandF64(var seed, 0.05, 1.0),
+				GeoRandF64(var seed, 10.0, 500.0)
+			)
+		} else {
+			Mat4.FromTRS(
+				Vec3.New(
+					GeoRandF64(var seed, -20.0, 20.0),
+					GeoRandF64(var seed, -20.0, 20.0),
+					GeoRandF64(var seed, -20.0, 20.0)
+				),
+				Quat.FromEuler(
+					GeoRandF64(var seed, -PI, PI),
+					GeoRandF64(var seed, -PI, PI),
+					GeoRandF64(var seed, -PI, PI)
+				),
+				Vec3.New(GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0))
+			)
+		}
+		let refMat = Mat4MulScalar(a, b)
+		let simdMat = Mat4MulF64x4Fma(a, b)
+		let dispMat = a * b
+		t.Assert(simdMat.ApproxEqEps(refMat, 1e-12), "Mat4MulF64x4Fma matches scalar")
+		t.Assert(dispMat.ApproxEqEps(refMat, 1e-12), "Mat4 * matches scalar")
+		i += 1
+	}
+}

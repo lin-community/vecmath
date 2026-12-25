@@ -72,7 +72,9 @@ def Aabb2 {
 	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
 
 	pub fun Intersection(self, other: Aabb2) -> ?Aabb2 {
-		if !self.Intersects(other) { return .None }
+		if !self.Intersects(other) {
+			return .None
+		}
 		.Some(Aabb2{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
 	}
 
@@ -184,25 +186,30 @@ def Aabb3 {
 	/// Returns `true` if `p` lies inside or on the boundary of `self`.
 
 	pub fun ContainsPoint(self, p: Vec3) -> Bool {
-		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y && p.z >= self.min.z && p.z <= self.max.z
+		p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y &&
+			p.z >= self.min.z && p.z <= self.max.z
 	}
 
 	/// Returns `true` if `other` is completely contained within `self`.
 
 	pub fun ContainsAabb(self, other: Aabb3) -> Bool {
-		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y && other.max.y <= self.max.y && other.min.z >= self.min.z && other.max.z <= self.max.z
+		other.min.x >= self.min.x && other.max.x <= self.max.x && other.min.y >= self.min.y &&
+			other.max.y <= self.max.y && other.min.z >= self.min.z && other.max.z <= self.max.z
 	}
 
 	/// Returns `true` if `self` and `other` overlap (including touching faces/edges/corners).
 
 	pub fun Intersects(self, other: Aabb3) -> Bool {
-		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y && self.max.y >= other.min.y && self.min.z <= other.max.z && self.max.z >= other.min.z
+		self.min.x <= other.max.x && self.max.x >= other.min.x && self.min.y <= other.max.y &&
+			self.max.y >= other.min.y && self.min.z <= other.max.z && self.max.z >= other.min.z
 	}
 
 	/// Returns the overlapping region of `self` and `other`, or `.None` if disjoint.
 
 	pub fun Intersection(self, other: Aabb3) -> ?Aabb3 {
-		if !self.Intersects(other) { return .None }
+		if !self.Intersects(other) {
+			return .None
+		}
 		.Some(Aabb3{ min: self.min.Max(other.min); max: self.max.Min(other.max) })
 	}
 

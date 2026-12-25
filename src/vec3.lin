@@ -106,7 +106,9 @@ def Vec3 {
 
 	pub fun Normalize(self) -> Vec3 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
-		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec3.Zero()
+		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
 			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
@@ -138,13 +140,17 @@ def Vec3 {
 
 	pub fun Project(self, onto: Vec3) -> Vec3 {
 		let m = math.Max(math.Max(math.Abs(onto.x), math.Abs(onto.y)), math.Abs(onto.z))
-		if !(m > 0.0) || m > F64_MAX { return Vec3.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec3.Zero()
+		}
 		let ux = onto.x / m
 		let uy = onto.y / m
 		let uz = onto.z / m
 		let uLenSq = ux * ux + uy * uy + uz * uz
 		let sm = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
-		if !(sm > 0.0) || sm > F64_MAX { return Vec3.Zero() }
+		if !(sm > 0.0) || sm > F64_MAX {
+			return Vec3.Zero()
+		}
 		let scale = sm * ((self.x / sm * ux + self.y / sm * uy + self.z / sm * uz) / uLenSq)
 		Vec3{ x: ux * scale; y: uy * scale; z: uz * scale }
 	}
@@ -154,7 +160,9 @@ def Vec3 {
 	pub fun AngleBetween(self, other: Vec3) -> F64 {
 		let ma = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
 		let mb = math.Max(math.Max(math.Abs(other.x), math.Abs(other.y)), math.Abs(other.z))
-		if !(ma > 0.0) || ma > F64_MAX || !(mb > 0.0) || mb > F64_MAX { return 0.0 }
+		if !(ma > 0.0) || ma > F64_MAX || !(mb > 0.0) || mb > F64_MAX {
+			return 0.0
+		}
 		var ax = self.x
 		var ay = self.y
 		var az = self.z

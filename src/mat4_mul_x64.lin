@@ -1,0 +1,13 @@
+@file:NoGC
+@file:When(BuildTarget.ARCH == .X86_64)
+
+import core.cpu
+
+def Mat4: Mul {
+	pub fun Mul(self, other: Mat4) -> Mat4 {
+		if cpu.Has(.Avx2) && cpu.Has(.Fma) {
+			return Mat4MulF64x4Fma(self, other)
+		}
+		Mat4MulScalar(self, other)
+	}
+}

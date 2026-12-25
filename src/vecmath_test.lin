@@ -126,7 +126,10 @@ fun TestVec4IdentitiesAndHomogeneous(t: ^testing.Test) {
 	t.Assert(ApproxEq(v.Normalize().Len(), 1.0), "Vec4.Normalize unit length")
 	t.Assert(Vec4.Zero().Normalize().ApproxEq(Vec4.Zero()), "Vec4.Zero().Normalize() safe")
 	t.Assert(v.PerspectiveDivide().ApproxEq(Vec3.New(1.0, 2.0, -3.0)), "Vec4.PerspectiveDivide")
-	t.Assert(Vec4.New(3.0, 4.0, 5.0, 0.0).PerspectiveDivide().ApproxEq(Vec3.New(3.0, 4.0, 5.0)), "Vec4.PerspectiveDivide w=0 safe")
+	t.Assert(
+		Vec4.New(3.0, 4.0, 5.0, 0.0).PerspectiveDivide().ApproxEq(Vec3.New(3.0, 4.0, 5.0)),
+		"Vec4.PerspectiveDivide w=0 safe"
+	)
 
 	let proj = v.Project(u)
 	t.Assert(ApproxEq((v - proj).Dot(u), 0.0), "Vec4.Project orthogonal")
@@ -143,7 +146,10 @@ fun TestMat3TransformsAndInverse(t: ^testing.Test) {
 
 	// Point (1, 2) -> scaled (2, 6) -> rotated +90 deg (-6, 2) -> translated (4, -2)
 	t.Assert(trs2.TransformPoint2(Vec2.New(1.0, 2.0)).ApproxEq(Vec2.New(4.0, -2.0)), "Mat3 2D affine TransformPoint2")
-	t.Assert(trs2.TransformDir2(Vec2.New(1.0, 2.0)).ApproxEq(Vec2.New(-6.0, 2.0)), "Mat3 2D TransformDir2 ignores translation")
+	t.Assert(
+		trs2.TransformDir2(Vec2.New(1.0, 2.0)).ApproxEq(Vec2.New(-6.0, 2.0)),
+		"Mat3 2D TransformDir2 ignores translation"
+	)
 
 	t.Assert((t2 * r2).Transpose().ApproxEq(r2.Transpose() * t2.Transpose()), "(AB)^T == B^T A^T")
 	t.Assert(ApproxEq((trs2 * t2).Determinant(), trs2.Determinant() * t2.Determinant()), "det(AB) == det(A)det(B)")
@@ -179,7 +185,10 @@ fun TestMat3TransformsAndInverse(t: ^testing.Test) {
 @Test
 fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	let tr = Mat4.Translate(Vec3.New(4.0, -2.0, 7.0))
-	t.Assert(ApproxEq(tr.m[12], 4.0) && ApproxEq(tr.m[13], -2.0) && ApproxEq(tr.m[14], 7.0) && ApproxEq(tr.m[15], 1.0), "Mat4 column-major translation in m[12..15]")
+	t.Assert(
+		ApproxEq(tr.m[12], 4.0) && ApproxEq(tr.m[13], -2.0) && ApproxEq(tr.m[14], 7.0) && ApproxEq(tr.m[15], 1.0),
+		"Mat4 column-major translation in m[12..15]"
+	)
 
 	t.Assert(Mat4.RotateX(0.7).ApproxEq(Mat4.RotateAxis(Vec3.UnitX(), 0.7)), "RotateX == RotateAxis(UnitX)")
 	t.Assert(Mat4.RotateY(-1.1).ApproxEq(Mat4.RotateAxis(Vec3.UnitY(), -1.1)), "RotateY == RotateAxis(UnitY)")
@@ -207,7 +216,12 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	t.Assert(invModel.TransformPoint3(Vec3.New(-2.0, 0.0, 19.0)).ApproxEq(p), "Inverse TransformPoint3 round-trip")
 
 	// General non-affine 4x4 matrix inversion
-	let general = Mat4.FromRows(Vec4.New(2.0, -1.0, 0.0, 3.0), Vec4.New(1.0, 3.0, -2.0, 1.0), Vec4.New(0.0, 2.0, 4.0, -1.0), Vec4.New(1.0, -1.0, 1.0, 5.0))
+	let general = Mat4.FromRows(
+		Vec4.New(2.0, -1.0, 0.0, 3.0),
+		Vec4.New(1.0, 3.0, -2.0, 1.0),
+		Vec4.New(0.0, 2.0, 4.0, -1.0),
+		Vec4.New(1.0, -1.0, 1.0, 5.0)
+	)
 	let invGen = match general.Inverse() {
 		.Some(m) => m
 		.None => {
@@ -218,7 +232,10 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	t.Assert((general * invGen).ApproxEq(Mat4.Identity()), "general Mat4 * Inverse == Identity")
 	t.Assert((invGen * general).ApproxEq(Mat4.Identity()), "Inverse * general Mat4 == Identity")
 	t.Assert((general * model).Transpose().ApproxEq(model.Transpose() * general.Transpose()), "Mat4 (AB)^T == B^T A^T")
-	t.Assert(ApproxEq((general * model).Determinant(), general.Determinant() * model.Determinant()), "Mat4 det(AB) == det(A)det(B)")
+	t.Assert(
+		ApproxEq((general * model).Determinant(), general.Determinant() * model.Determinant()),
+		"Mat4 det(AB) == det(A)det(B)"
+	)
 
 	// Small uniform scale (det = 1e-6) must still be invertible
 	let smallScale = Mat4.Scale(Vec3.Splat(0.01))
@@ -227,7 +244,12 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	}
 
 	// Matrix scaled down by 1e-5 (det = 1e-20) must still be invertible
-	let tinyGeneral = Mat4.FromRows(Vec4.New(2e-5, -1e-5, 0.0, 3e-5), Vec4.New(1e-5, 3e-5, -2e-5, 1e-5), Vec4.New(0.0, 2e-5, 4e-5, -1e-5), Vec4.New(1e-5, -1e-5, 1e-5, 5e-5))
+	let tinyGeneral = Mat4.FromRows(
+		Vec4.New(2e-5, -1e-5, 0.0, 3e-5),
+		Vec4.New(1e-5, 3e-5, -2e-5, 1e-5),
+		Vec4.New(0.0, 2e-5, 4e-5, -1e-5),
+		Vec4.New(1e-5, -1e-5, 1e-5, 5e-5)
+	)
 	let invTinyGeneral = match tinyGeneral.Inverse() {
 		.Some(m) => m
 		.None => {
@@ -241,7 +263,12 @@ fun TestMat4TransformsInverseAndSingularity(t: ^testing.Test) {
 	if let .Some(_) = Mat4.Zero().Inverse() {
 		t.Fail("expected .None for Mat4.Zero().Inverse()")
 	}
-	let rankDeficient = Mat4.FromRows(Vec4.New(1.0, 2.0, 3.0, 4.0), Vec4.New(2.0, 4.0, 6.0, 8.0), Vec4.New(0.0, 1.0, 0.0, 1.0), Vec4.New(0.0, 0.0, 1.0, 1.0))
+	let rankDeficient = Mat4.FromRows(
+		Vec4.New(1.0, 2.0, 3.0, 4.0),
+		Vec4.New(2.0, 4.0, 6.0, 8.0),
+		Vec4.New(0.0, 1.0, 0.0, 1.0),
+		Vec4.New(0.0, 0.0, 1.0, 1.0)
+	)
 	if let .Some(_) = rankDeficient.Inverse() {
 		t.Fail("expected .None for rank-deficient singular Mat4")
 	}
@@ -341,23 +368,47 @@ fun TestLookAtPerspectiveAndOrthographicFrustum(t: ^testing.Test) {
 	let vp = proj * view
 
 	// World point on near plane center: eye + (0, 0, -zNear) == (0, 3, 9) -> NDC (0, 0, -1)
-	t.Assert(vp.TransformPoint3(Vec3.New(0.0, 3.0, 9.0)).ApproxEq(Vec3.New(0.0, 0.0, -1.0)), "Perspective near plane center -> NDC z=-1")
+	t.Assert(
+		vp.TransformPoint3(Vec3.New(0.0, 3.0, 9.0)).ApproxEq(Vec3.New(0.0, 0.0, -1.0)),
+		"Perspective near plane center -> NDC z=-1"
+	)
 	// World point on far plane center: eye + (0, 0, -zFar) == (0, 3, -90) -> NDC (0, 0, +1)
-	t.Assert(vp.TransformPoint3(Vec3.New(0.0, 3.0, -90.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)), "Perspective far plane center -> NDC z=+1")
+	t.Assert(
+		vp.TransformPoint3(Vec3.New(0.0, 3.0, -90.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)),
+		"Perspective far plane center -> NDC z=+1"
+	)
 	// Top-right corner of near frustum in view space: (aspect * zNear, zNear, -zNear) == (2, 1, -1) -> NDC (+1, +1, -1)
-	t.Assert(proj.TransformPoint3(Vec3.New(2.0, 1.0, -1.0)).ApproxEq(Vec3.New(1.0, 1.0, -1.0)), "Perspective top-right near corner -> (+1, +1, -1)")
+	t.Assert(
+		proj.TransformPoint3(Vec3.New(2.0, 1.0, -1.0)).ApproxEq(Vec3.New(1.0, 1.0, -1.0)),
+		"Perspective top-right near corner -> (+1, +1, -1)"
+	)
 	// Bottom-left corner of far frustum in view space: (-aspect * zFar, -zFar, -zFar) == (-200, -100, -100) -> NDC (-1, -1, +1)
-	t.Assert(proj.TransformPoint3(Vec3.New(-200.0, -100.0, -100.0)).ApproxEq(Vec3.New(-1.0, -1.0, 1.0)), "Perspective bottom-left far corner -> (-1, -1, +1)")
+	t.Assert(
+		proj.TransformPoint3(Vec3.New(-200.0, -100.0, -100.0)).ApproxEq(Vec3.New(-1.0, -1.0, 1.0)),
+		"Perspective bottom-left far corner -> (-1, -1, +1)"
+	)
 
 	// WebGPU/Vulkan [0, 1] depth variant
 	let projZO = Mat4.PerspectiveZO(fovY, aspect, zNear, zFar)
-	t.Assert(projZO.TransformPoint3(Vec3.New(0.0, 0.0, -1.0)).ApproxEq(Vec3.New(0.0, 0.0, 0.0)), "PerspectiveZO near -> z=0")
-	t.Assert(projZO.TransformPoint3(Vec3.New(0.0, 0.0, -100.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)), "PerspectiveZO far -> z=1")
+	t.Assert(
+		projZO.TransformPoint3(Vec3.New(0.0, 0.0, -1.0)).ApproxEq(Vec3.New(0.0, 0.0, 0.0)),
+		"PerspectiveZO near -> z=0"
+	)
+	t.Assert(
+		projZO.TransformPoint3(Vec3.New(0.0, 0.0, -100.0)).ApproxEq(Vec3.New(0.0, 0.0, 1.0)),
+		"PerspectiveZO far -> z=1"
+	)
 
 	// Orthographic projection
 	let ortho = Mat4.Orthographic(-10.0, 10.0, -5.0, 5.0, 1.0, 21.0)
-	t.Assert(ortho.TransformPoint3(Vec3.New(-10.0, -5.0, -1.0)).ApproxEq(Vec3.New(-1.0, -1.0, -1.0)), "Orthographic min corner")
-	t.Assert(ortho.TransformPoint3(Vec3.New(10.0, 5.0, -21.0)).ApproxEq(Vec3.New(1.0, 1.0, 1.0)), "Orthographic max corner")
+	t.Assert(
+		ortho.TransformPoint3(Vec3.New(-10.0, -5.0, -1.0)).ApproxEq(Vec3.New(-1.0, -1.0, -1.0)),
+		"Orthographic min corner"
+	)
+	t.Assert(
+		ortho.TransformPoint3(Vec3.New(10.0, 5.0, -21.0)).ApproxEq(Vec3.New(1.0, 1.0, 1.0)),
+		"Orthographic max corner"
+	)
 	t.Assert(ortho.TransformPoint3(Vec3.New(0.0, 0.0, -11.0)).ApproxEq(Vec3.Zero()), "Orthographic center")
 }
 
@@ -365,7 +416,10 @@ fun TestLookAtPerspectiveAndOrthographicFrustum(t: ^testing.Test) {
 fun TestAabb2AndAabb3Geometry(t: ^testing.Test) {
 	// Reversed corners normalize automatically
 	let b2 = Aabb2.New(Vec2.New(4.0, -1.0), Vec2.New(-2.0, 3.0))
-	t.Assert(b2.min.ApproxEq(Vec2.New(-2.0, -1.0)) && b2.max.ApproxEq(Vec2.New(4.0, 3.0)), "Aabb2.New normalizes corners")
+	t.Assert(
+		b2.min.ApproxEq(Vec2.New(-2.0, -1.0)) && b2.max.ApproxEq(Vec2.New(4.0, 3.0)),
+		"Aabb2.New normalizes corners"
+	)
 	t.Assert(b2.Center().ApproxEq(Vec2.New(1.0, 1.0)), "Aabb2.Center")
 	t.Assert(ApproxEq(b2.Area(), 24.0), "Aabb2.Area")
 	t.Assert(b2.ContainsPoint(Vec2.New(4.0, 0.0)), "Aabb2.ContainsPoint boundary")
@@ -377,7 +431,10 @@ fun TestAabb2AndAabb3Geometry(t: ^testing.Test) {
 
 	// Aabb3 tests
 	let a = Aabb3.FromCenterHalfExtents(Vec3.New(0.0, 0.0, 0.0), Vec3.New(2.0, 3.0, 4.0))
-	t.Assert(a.min.ApproxEq(Vec3.New(-2.0, -3.0, -4.0)) && a.max.ApproxEq(Vec3.New(2.0, 3.0, 4.0)), "Aabb3.FromCenterHalfExtents")
+	t.Assert(
+		a.min.ApproxEq(Vec3.New(-2.0, -3.0, -4.0)) && a.max.ApproxEq(Vec3.New(2.0, 3.0, 4.0)),
+		"Aabb3.FromCenterHalfExtents"
+	)
 	t.Assert(ApproxEq(a.Volume(), 192.0), "Aabb3.Volume")
 	t.Assert(a.ContainsPoint(Vec3.Zero()), "Aabb3.ContainsPoint center")
 	t.Assert(a.ContainsPoint(Vec3.New(2.0, -3.0, 4.0)), "Aabb3.ContainsPoint corner")
@@ -392,7 +449,10 @@ fun TestAabb2AndAabb3Geometry(t: ^testing.Test) {
 	t.Assert(a.Intersects(touching), "Aabb3 touching face Intersects")
 
 	if let .Some(overlap) = a.Intersection(b) {
-		t.Assert(overlap.ApproxEq(Aabb3.New(Vec3.New(1.0, 1.0, 1.0), Vec3.New(2.0, 3.0, 4.0))), "Aabb3.Intersection box")
+		t.Assert(
+			overlap.ApproxEq(Aabb3.New(Vec3.New(1.0, 1.0, 1.0), Vec3.New(2.0, 3.0, 4.0))),
+			"Aabb3.Intersection box"
+		)
 	} else {
 		t.Fail("expected Aabb3.Intersection to return .Some")
 	}
@@ -407,7 +467,10 @@ fun TestAabb2AndAabb3Geometry(t: ^testing.Test) {
 	let expanded = a.Expand(0.5)
 	t.Assert(expanded.ApproxEq(Aabb3.New(Vec3.New(-2.5, -3.5, -4.5), Vec3.New(2.5, 3.5, 4.5))), "Aabb3.Expand positive")
 	let collapsed = a.Expand(-10.0)
-	t.Assert(collapsed.min.ApproxEq(Vec3.Zero()) && collapsed.max.ApproxEq(Vec3.Zero()), "Aabb3.Expand negative clamps to center")
+	t.Assert(
+		collapsed.min.ApproxEq(Vec3.Zero()) && collapsed.max.ApproxEq(Vec3.Zero()),
+		"Aabb3.Expand negative clamps to center"
+	)
 	t.Assert(a.ClosestPoint(Vec3.New(10.0, -1.0, -9.0)).ApproxEq(Vec3.New(2.0, -1.0, -4.0)), "Aabb3.ClosestPoint")
 }
 
@@ -532,7 +595,10 @@ fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
 	// Distance uses the same scale-safe length path
 	t.Assert(RelApprox(Vec2.New(1e200, 0.0).Distance(Vec2.Zero()), 1e200), "Vec2 large Distance")
 	t.Assert(RelApprox(Vec3.New(1e-200, 0.0, 0.0).Distance(Vec3.Zero()), 1e-200), "Vec3 tiny Distance")
-	t.Assert(RelApprox(Vec4.New(1e200, 0.0, 0.0, 0.0).Distance(Vec4.New(2e200, 0.0, 0.0, 0.0)), 1e200), "Vec4 large Distance")
+	t.Assert(
+		RelApprox(Vec4.New(1e200, 0.0, 0.0, 0.0).Distance(Vec4.New(2e200, 0.0, 0.0, 0.0)), 1e200),
+		"Vec4 large Distance"
+	)
 
 	// Normalize large, tiny, and mixed-magnitude vectors to finite unit directions
 	let n2Large = Vec2.New(1e200, 1e200).Normalize()
@@ -555,14 +621,26 @@ fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
 	t.Assert(n4Small.ApproxEq(Vec4.UnitX()), "Vec4 tiny Normalize")
 
 	let nearMax = Vec3.New(1e308, 1e308, 0.0).Normalize()
-	t.Assert(IsFiniteF64(nearMax.x) && IsFiniteF64(nearMax.y) && IsFiniteF64(nearMax.z), "Vec3 near-max Normalize finite")
+	t.Assert(
+		IsFiniteF64(nearMax.x) && IsFiniteF64(nearMax.y) && IsFiniteF64(nearMax.z),
+		"Vec3 near-max Normalize finite"
+	)
 	t.Assert(ApproxEq(nearMax.Len(), 1.0), "Vec3 near-max Normalize unit length")
 	t.Assert(ApproxEq(Vec3.New(1e308, 1e308, 0.0).Len() / 1e308, math.Sqrt(2.0)), "Vec3 near-max Len finite ratio")
 
 	// AngleBetween works on extreme magnitudes without overflow/underflow
-	t.Assert(ApproxEq(Vec3.New(1e200, 0.0, 0.0).AngleBetween(Vec3.New(0.0, 1e-200, 0.0)), HALF_PI), "Vec3 AngleBetween large/tiny")
-	t.Assert(ApproxEq(Vec2.New(1e-200, 0.0).AngleBetween(Vec2.New(-1e200, 0.0)), PI), "Vec2 AngleBetween tiny/large opposite")
-	t.Assert(ApproxEq(Vec4.New(1e200, 0.0, 0.0, 0.0).AngleBetween(Vec4.New(1e-200, 0.0, 0.0, 0.0)), 0.0), "Vec4 AngleBetween parallel extreme")
+	t.Assert(
+		ApproxEq(Vec3.New(1e200, 0.0, 0.0).AngleBetween(Vec3.New(0.0, 1e-200, 0.0)), HALF_PI),
+		"Vec3 AngleBetween large/tiny"
+	)
+	t.Assert(
+		ApproxEq(Vec2.New(1e-200, 0.0).AngleBetween(Vec2.New(-1e200, 0.0)), PI),
+		"Vec2 AngleBetween tiny/large opposite"
+	)
+	t.Assert(
+		ApproxEq(Vec4.New(1e200, 0.0, 0.0, 0.0).AngleBetween(Vec4.New(1e-200, 0.0, 0.0, 0.0)), 0.0),
+		"Vec4 AngleBetween parallel extreme"
+	)
 
 	// Projection works on extreme magnitudes without overflow/underflow
 	let p2 = Vec2.New(1e-200, 1e-200).Project(Vec2.New(1e200, 0.0))
@@ -570,7 +648,10 @@ fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
 	let p3 = Vec3.New(1e200, 1e200, 0.0).Project(Vec3.New(1e-200, 0.0, 0.0))
 	t.Assert(RelApprox(p3.x, 1e200) && RelApprox(p3.y, 0.0) && RelApprox(p3.z, 0.0), "Vec3 Project large onto tiny")
 	let p4 = Vec4.New(0.0, 1e-200, 0.0, 0.0).Project(Vec4.New(0.0, 1e200, 0.0, 0.0))
-	t.Assert(RelApprox(p4.x, 0.0) && RelApprox(p4.y, 1e-200) && RelApprox(p4.z, 0.0) && RelApprox(p4.w, 0.0), "Vec4 Project tiny onto large")
+	t.Assert(
+		RelApprox(p4.x, 0.0) && RelApprox(p4.y, 1e-200) && RelApprox(p4.z, 0.0) && RelApprox(p4.w, 0.0),
+		"Vec4 Project tiny onto large"
+	)
 
 	// Quaternion norm, normalize, inverse, and Slerp on extreme magnitudes
 	t.Assert(RelApprox(Quat.New(1e200, 0.0, 0.0, 0.0).Len(), 1e200), "Quat large Len")
@@ -589,11 +670,23 @@ fun TestScaleSafeMagnitudesAndNormalization(t: ^testing.Test) {
 	t.Assert(qMidExtreme.ApproxEq(Quat.New(diag, 0.0, 0.0, diag)), "Quat Slerp extreme scales")
 
 	// Axis normalization paths (Quat.FromAxisAngle, Mat3/Mat4.RotateAxis, Mat4.LookAt)
-	t.Assert(Quat.FromAxisAngle(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).SameRotation(Quat.FromAxisAngle(Vec3.UnitX(), HALF_PI)), "FromAxisAngle tiny axis")
-	t.Assert(Mat3.RotateAxis(Vec3.New(1e200, 0.0, 0.0), HALF_PI).ApproxEq(Mat3.RotateX(HALF_PI)), "Mat3.RotateAxis large axis")
-	t.Assert(Mat4.RotateAxis(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).ApproxEq(Mat4.RotateX(HALF_PI)), "Mat4.RotateAxis tiny axis")
+	t.Assert(
+		Quat.FromAxisAngle(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).SameRotation(Quat.FromAxisAngle(Vec3.UnitX(), HALF_PI)),
+		"FromAxisAngle tiny axis"
+	)
+	t.Assert(
+		Mat3.RotateAxis(Vec3.New(1e200, 0.0, 0.0), HALF_PI).ApproxEq(Mat3.RotateX(HALF_PI)),
+		"Mat3.RotateAxis large axis"
+	)
+	t.Assert(
+		Mat4.RotateAxis(Vec3.New(1e-200, 0.0, 0.0), HALF_PI).ApproxEq(Mat4.RotateX(HALF_PI)),
+		"Mat4.RotateAxis tiny axis"
+	)
 	let viewTiny = Mat4.LookAt(Vec3.New(1e-200, 0.0, 0.0), Vec3.Zero(), Vec3.UnitY())
-	t.Assert(viewTiny.TransformPoint3(Vec3.New(1e-200, 0.0, 0.0)).ApproxEq(Vec3.Zero()), "LookAt tiny eye separation maps eye to origin")
+	t.Assert(
+		viewTiny.TransformPoint3(Vec3.New(1e-200, 0.0, 0.0)).ApproxEq(Vec3.Zero()),
+		"LookAt tiny eye separation maps eye to origin"
+	)
 }
 
 @Test
@@ -628,7 +721,11 @@ fun TestSingularMatricesAndNormalMatrix(t: ^testing.Test) {
 	if let .Some(_) = Mat4.Zero().NormalMatrix() {
 		t.Fail("Mat4.Zero().NormalMatrix() must be None")
 	}
-	let nonUniform = Mat4.FromTRS(Vec3.New(3.0, -4.0, 5.0), Quat.FromAxisAngle(Vec3.New(1.0, 2.0, 3.0), 0.6), Vec3.New(2.0, 5.0, 0.5))
+	let nonUniform = Mat4.FromTRS(
+		Vec3.New(3.0, -4.0, 5.0),
+		Quat.FromAxisAngle(Vec3.New(1.0, 2.0, 3.0), 0.6),
+		Vec3.New(2.0, 5.0, 0.5)
+	)
 	let nm = match nonUniform.NormalMatrix() {
 		.Some(n) => n
 		.None => {
@@ -650,7 +747,10 @@ fun TestSingularMatricesAndNormalMatrix(t: ^testing.Test) {
 	// Mat4.MulVec4 agrees with TransformPoint3 for affine transforms
 	let p = Vec3.New(-1.5, 2.5, 0.75)
 	let p4 = nonUniform.MulVec4(Vec4.New(p.x, p.y, p.z, 1.0))
-	t.Assert(p4.PerspectiveDivide().ApproxEq(nonUniform.TransformPoint3(p)), "MulVec4 + PerspectiveDivide == TransformPoint3")
+	t.Assert(
+		p4.PerspectiveDivide().ApproxEq(nonUniform.TransformPoint3(p)),
+		"MulVec4 + PerspectiveDivide == TransformPoint3"
+	)
 }
 
 @Test
@@ -661,9 +761,18 @@ fun TestFastPathBoundariesAndMatrixElementwise(t: ^testing.Test) {
 	t.Assert(RelApprox(Vec4.New(1e-150, 0.0, 0.0, 0.0).Len(), 1e-150), "Vec4 Len at SAFE_MIN")
 	t.Assert(Vec3.New(1e150, 1e150, 0.0).Normalize().ApproxEq(Vec3.New(diag, diag, 0.0)), "Vec3 Normalize at SAFE_MAX")
 	t.Assert(Vec2.New(1e-150, -1e-150).Normalize().ApproxEq(Vec2.New(diag, -diag)), "Vec2 Normalize at SAFE_MIN")
-	t.Assert(Vec4.New(1e150, 0.0, -1e150, 0.0).Normalize().ApproxEq(Vec4.New(diag, 0.0, -diag, 0.0)), "Vec4 Normalize at SAFE_MAX")
-	t.Assert(Quat.New(1e150, 1e150, 0.0, 0.0).Normalize().ApproxEq(Quat.New(diag, diag, 0.0, 0.0)), "Quat Normalize at SAFE_MAX")
-	t.Assert(Quat.New(1e-150, 0.0, 0.0, 0.0).Normalize().ApproxEq(Quat.New(1.0, 0.0, 0.0, 0.0)), "Quat Normalize at SAFE_MIN")
+	t.Assert(
+		Vec4.New(1e150, 0.0, -1e150, 0.0).Normalize().ApproxEq(Vec4.New(diag, 0.0, -diag, 0.0)),
+		"Vec4 Normalize at SAFE_MAX"
+	)
+	t.Assert(
+		Quat.New(1e150, 1e150, 0.0, 0.0).Normalize().ApproxEq(Quat.New(diag, diag, 0.0, 0.0)),
+		"Quat Normalize at SAFE_MAX"
+	)
+	t.Assert(
+		Quat.New(1e-150, 0.0, 0.0, 0.0).Normalize().ApproxEq(Quat.New(1.0, 0.0, 0.0, 0.0)),
+		"Quat Normalize at SAFE_MIN"
+	)
 
 	let qBoundary = Quat.New(1e-150, -2e-150, 0.5e-150, 3e-150)
 	t.Assert((qBoundary * qBoundary.Inverse()).ApproxEq(Quat.Identity()), "Quat boundary * Inverse == Identity")
@@ -673,15 +782,36 @@ fun TestFastPathBoundariesAndMatrixElementwise(t: ^testing.Test) {
 	// Unrolled element-wise matrix Add/Sub and ApproxEqEps
 	let a3 = Mat3.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
 	let b3 = Mat3.FromArray([9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
-	t.Assert((a3 + b3).ApproxEq(Mat3.FromArray([10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0])), "Mat3 elementwise Add")
-	t.Assert((a3 - b3).ApproxEq(Mat3.FromArray([-8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0])), "Mat3 elementwise Sub")
+	t.Assert(
+		(a3 + b3).ApproxEq(Mat3.FromArray([10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0])),
+		"Mat3 elementwise Add"
+	)
+	t.Assert(
+		(a3 - b3).ApproxEq(Mat3.FromArray([-8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0])),
+		"Mat3 elementwise Sub"
+	)
 	t.Assert(!a3.ApproxEqEps(b3, 1e-9), "Mat3 ApproxEqEps rejects differing entries")
 	let a4 = Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])
 	let b4 = Mat4.FromArray([16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
-	t.Assert((a4 + b4).ApproxEq(Mat4.FromArray([17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0])), "Mat4 elementwise Add")
-	t.Assert((a4 - b4).ApproxEq(Mat4.FromArray([-15.0, -13.0, -11.0, -9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0])), "Mat4 elementwise Sub")
+	t.Assert(
+		(a4 + b4).ApproxEq(Mat4.FromArray([
+			17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0,
+			17.0, 17.0
+		])),
+		"Mat4 elementwise Add"
+	)
+	t.Assert(
+		(a4 - b4).ApproxEq(Mat4.FromArray([
+			-15.0, -13.0, -11.0, -9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0,
+			15.0
+		])),
+		"Mat4 elementwise Sub"
+	)
 	t.Assert(!a4.ApproxEqEps(b4, 1e-9), "Mat4 ApproxEqEps rejects differing entries")
-	t.Assert(a4.ApproxEq(Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])), "Mat4 ApproxEq exact")
+	t.Assert(
+		a4.ApproxEq(Mat4.FromArray([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])),
+		"Mat4 ApproxEq exact"
+	)
 
 	// Direct unrolled Mat4.Mul cross-check against MulVec4 on arbitrary matrices
 	let x = Mat4.FromArray([1.0, -2.0, 0.5, 3.0, 4.0, 0.25, -1.0, 2.0, -0.5, 6.0, 2.0, -3.0, 1.5, 0.0, 7.0, 1.0])
@@ -717,8 +847,12 @@ fun BenchQuatFromEuler(b: ^testing.Bench) {
 // ============================================================================
 
 fun StrictApprox(actual: F64, expected: F64, eps: F64) -> Bool {
-	if actual == expected { return true }
-	if actual != actual && expected != expected { return true }
+	if actual == expected {
+		return true
+	}
+	if actual != actual && expected != expected {
+		return true
+	}
 	let diff = math.Abs(actual - expected)
 	let tol = eps * math.Max(1.0, math.Max(math.Abs(actual), math.Abs(expected)))
 	diff <= tol
@@ -737,7 +871,9 @@ fun LcgF64(var state: U64, scale: F64) -> F64 {
 
 fun NaiveVec2Normalize(v: Vec2) -> Vec2 {
 	let m = math.Max(math.Abs(v.x), math.Abs(v.y))
-	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec2.Zero() }
+	if !(m > 0.0) || m > 1.7976931348623157e308 {
+		return Vec2.Zero()
+	}
 	let sx = v.x / m
 	let sy = v.y / m
 	let inv = 1.0 / math.Sqrt(sx * sx + sy * sy)
@@ -746,7 +882,9 @@ fun NaiveVec2Normalize(v: Vec2) -> Vec2 {
 
 fun NaiveVec3Normalize(v: Vec3) -> Vec3 {
 	let m = math.Max(math.Max(math.Abs(v.x), math.Abs(v.y)), math.Abs(v.z))
-	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec3.Zero() }
+	if !(m > 0.0) || m > 1.7976931348623157e308 {
+		return Vec3.Zero()
+	}
 	let sx = v.x / m
 	let sy = v.y / m
 	let sz = v.z / m
@@ -756,7 +894,9 @@ fun NaiveVec3Normalize(v: Vec3) -> Vec3 {
 
 fun NaiveVec4Normalize(v: Vec4) -> Vec4 {
 	let m = math.Max(math.Max(math.Abs(v.x), math.Abs(v.y)), math.Max(math.Abs(v.z), math.Abs(v.w)))
-	if !(m > 0.0) || m > 1.7976931348623157e308 { return Vec4.Zero() }
+	if !(m > 0.0) || m > 1.7976931348623157e308 {
+		return Vec4.Zero()
+	}
 	let sx = v.x / m
 	let sy = v.y / m
 	let sz = v.z / m
@@ -833,7 +973,10 @@ fun TestDifferentialSimdVsScalarVec2(t: ^testing.Test) {
 		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps), "Vec2 Scale diff")
 		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by, eps), "Vec2 Dot diff")
 		let lr = a.Lerp(b, tv)
-		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps), "Vec2 Lerp diff")
+		t.Assert(
+			StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps),
+			"Vec2 Lerp diff"
+		)
 		let mn = a.Min(b)
 		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by), "Vec2 Min diff")
 		let mx = a.Max(b)
@@ -872,25 +1015,50 @@ fun TestDifferentialSimdVsScalarVec3(t: ^testing.Test) {
 		let b = Vec3.New(bx, by, bz)
 
 		let add = a + b
-		t.Assert(StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) && StrictApprox(add.z, az + bz, eps), "Vec3 Add diff")
+		t.Assert(
+			StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) && StrictApprox(add.z, az + bz, eps),
+			"Vec3 Add diff"
+		)
 		let sub = a - b
-		t.Assert(StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) && StrictApprox(sub.z, az - bz, eps), "Vec3 Sub diff")
+		t.Assert(
+			StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) && StrictApprox(sub.z, az - bz, eps),
+			"Vec3 Sub diff"
+		)
 		let mul = a * b
-		t.Assert(StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) && StrictApprox(mul.z, az * bz, eps), "Vec3 Mul diff")
+		t.Assert(
+			StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) && StrictApprox(mul.z, az * bz, eps),
+			"Vec3 Mul diff"
+		)
 		let sc = a.Scale(k)
-		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) && StrictApprox(sc.z, az * k, eps), "Vec3 Scale diff")
+		t.Assert(
+			StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) && StrictApprox(sc.z, az * k, eps),
+			"Vec3 Scale diff"
+		)
 		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by + az * bz, eps), "Vec3 Dot diff")
 		let cr = a.Cross(b)
-		t.Assert(StrictApprox(cr.x, ay * bz - az * by, eps) && StrictApprox(cr.y, az * bx - ax * bz, eps) && StrictApprox(cr.z, ax * by - ay * bx, eps), "Vec3 Cross diff")
+		t.Assert(
+			StrictApprox(cr.x, ay * bz - az * by, eps) &&
+				StrictApprox(cr.y, az * bx - ax * bz, eps) &&
+				StrictApprox(cr.z, ax * by - ay * bx, eps),
+			"Vec3 Cross diff"
+		)
 		let lr = a.Lerp(b, tv)
-		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps) && StrictApprox(lr.z, az + (bz - az) * tv, eps), "Vec3 Lerp diff")
+		t.Assert(
+			StrictApprox(lr.x, ax + (bx - ax) * tv, eps) &&
+				StrictApprox(lr.y, ay + (by - ay) * tv, eps) &&
+				StrictApprox(lr.z, az + (bz - az) * tv, eps),
+			"Vec3 Lerp diff"
+		)
 		let mn = a.Min(b)
 		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by) && mn.z == math.Min(az, bz), "Vec3 Min diff")
 		let mx = a.Max(b)
 		t.Assert(mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by) && mx.z == math.Max(az, bz), "Vec3 Max diff")
 		let n = a.Normalize()
 		let nr = NaiveVec3Normalize(a)
-		t.Assert(StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) && StrictApprox(n.z, nr.z, eps), "Vec3 Normalize diff")
+		t.Assert(
+			StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) && StrictApprox(n.z, nr.z, eps),
+			"Vec3 Normalize diff"
+		)
 		i += 1
 	}
 }
@@ -924,23 +1092,55 @@ fun TestDifferentialSimdVsScalarVec4(t: ^testing.Test) {
 		let b = Vec4.New(bx, by, bz, bw)
 
 		let add = a + b
-		t.Assert(StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) && StrictApprox(add.z, az + bz, eps) && StrictApprox(add.w, aw + bw, eps), "Vec4 Add diff")
+		t.Assert(
+			StrictApprox(add.x, ax + bx, eps) && StrictApprox(add.y, ay + by, eps) &&
+				StrictApprox(add.z, az + bz, eps) && StrictApprox(add.w, aw + bw, eps),
+			"Vec4 Add diff"
+		)
 		let sub = a - b
-		t.Assert(StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) && StrictApprox(sub.z, az - bz, eps) && StrictApprox(sub.w, aw - bw, eps), "Vec4 Sub diff")
+		t.Assert(
+			StrictApprox(sub.x, ax - bx, eps) && StrictApprox(sub.y, ay - by, eps) &&
+				StrictApprox(sub.z, az - bz, eps) && StrictApprox(sub.w, aw - bw, eps),
+			"Vec4 Sub diff"
+		)
 		let mul = a * b
-		t.Assert(StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) && StrictApprox(mul.z, az * bz, eps) && StrictApprox(mul.w, aw * bw, eps), "Vec4 Mul diff")
+		t.Assert(
+			StrictApprox(mul.x, ax * bx, eps) && StrictApprox(mul.y, ay * by, eps) &&
+				StrictApprox(mul.z, az * bz, eps) && StrictApprox(mul.w, aw * bw, eps),
+			"Vec4 Mul diff"
+		)
 		let sc = a.Scale(k)
-		t.Assert(StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) && StrictApprox(sc.z, az * k, eps) && StrictApprox(sc.w, aw * k, eps), "Vec4 Scale diff")
+		t.Assert(
+			StrictApprox(sc.x, ax * k, eps) && StrictApprox(sc.y, ay * k, eps) &&
+				StrictApprox(sc.z, az * k, eps) && StrictApprox(sc.w, aw * k, eps),
+			"Vec4 Scale diff"
+		)
 		t.Assert(StrictApprox(a.Dot(b), ax * bx + ay * by + az * bz + aw * bw, eps), "Vec4 Dot diff")
 		let lr = a.Lerp(b, tv)
-		t.Assert(StrictApprox(lr.x, ax + (bx - ax) * tv, eps) && StrictApprox(lr.y, ay + (by - ay) * tv, eps) && StrictApprox(lr.z, az + (bz - az) * tv, eps) && StrictApprox(lr.w, aw + (bw - aw) * tv, eps), "Vec4 Lerp diff")
+		t.Assert(
+			StrictApprox(lr.x, ax + (bx - ax) * tv, eps) &&
+				StrictApprox(lr.y, ay + (by - ay) * tv, eps) &&
+				StrictApprox(lr.z, az + (bz - az) * tv, eps) &&
+				StrictApprox(lr.w, aw + (bw - aw) * tv, eps),
+			"Vec4 Lerp diff"
+		)
 		let mn = a.Min(b)
-		t.Assert(mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by) && mn.z == math.Min(az, bz) && mn.w == math.Min(aw, bw), "Vec4 Min diff")
+		t.Assert(
+			mn.x == math.Min(ax, bx) && mn.y == math.Min(ay, by) && mn.z == math.Min(az, bz) && mn.w == math.Min(aw, bw),
+			"Vec4 Min diff"
+		)
 		let mx = a.Max(b)
-		t.Assert(mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by) && mx.z == math.Max(az, bz) && mx.w == math.Max(aw, bw), "Vec4 Max diff")
+		t.Assert(
+			mx.x == math.Max(ax, bx) && mx.y == math.Max(ay, by) && mx.z == math.Max(az, bz) && mx.w == math.Max(aw, bw),
+			"Vec4 Max diff"
+		)
 		let n = a.Normalize()
 		let nr = NaiveVec4Normalize(a)
-		t.Assert(StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) && StrictApprox(n.z, nr.z, eps) && StrictApprox(n.w, nr.w, eps), "Vec4 Normalize diff")
+		t.Assert(
+			StrictApprox(n.x, nr.x, eps) && StrictApprox(n.y, nr.y, eps) &&
+				StrictApprox(n.z, nr.z, eps) && StrictApprox(n.w, nr.w, eps),
+			"Vec4 Normalize diff"
+		)
 		i += 1
 	}
 }
@@ -985,16 +1185,32 @@ fun TestDifferentialSimdVsScalarMat4(t: ^testing.Test) {
 
 		let mv = a.MulVec4(v)
 		let mvRef = NaiveMat4MulVec4(a, v)
-		t.Assert(StrictApprox(mv.x, mvRef.x, eps) && StrictApprox(mv.y, mvRef.y, eps) && StrictApprox(mv.z, mvRef.z, eps) && StrictApprox(mv.w, mvRef.w, eps), "Mat4 MulVec4 diff")
+		t.Assert(
+			StrictApprox(mv.x, mvRef.x, eps) && StrictApprox(mv.y, mvRef.y, eps) &&
+				StrictApprox(mv.z, mvRef.z, eps) && StrictApprox(mv.w, mvRef.w, eps),
+			"Mat4 MulVec4 diff"
+		)
 
 		let pt = a.TransformPoint3(p)
 		let pt4Ref = NaiveMat4MulVec4(a, Vec4.New(p.x, p.y, p.z, 1.0))
-		let ptRef = if math.Abs(pt4Ref.w) > 1e-15 && pt4Ref.w != 1.0 { Vec3.New(pt4Ref.x / pt4Ref.w, pt4Ref.y / pt4Ref.w, pt4Ref.z / pt4Ref.w) } else { Vec3.New(pt4Ref.x, pt4Ref.y, pt4Ref.z) }
-		t.Assert(StrictApprox(pt.x, ptRef.x, 1e-10) && StrictApprox(pt.y, ptRef.y, 1e-10) && StrictApprox(pt.z, ptRef.z, 1e-10), "Mat4 TransformPoint3 diff")
+		let ptRef = if math.Abs(pt4Ref.w) > 1e-15 && pt4Ref.w != 1.0 {
+			Vec3.New(pt4Ref.x / pt4Ref.w, pt4Ref.y / pt4Ref.w, pt4Ref.z / pt4Ref.w)
+		} else {
+			Vec3.New(pt4Ref.x, pt4Ref.y, pt4Ref.z)
+		}
+		t.Assert(
+			StrictApprox(pt.x, ptRef.x, 1e-10) && StrictApprox(pt.y, ptRef.y, 1e-10) &&
+				StrictApprox(pt.z, ptRef.z, 1e-10),
+			"Mat4 TransformPoint3 diff"
+		)
 
 		let dir = a.TransformDir3(p)
 		let dirRef = NaiveMat4MulVec4(a, Vec4.New(p.x, p.y, p.z, 0.0))
-		t.Assert(StrictApprox(dir.x, dirRef.x, eps) && StrictApprox(dir.y, dirRef.y, eps) && StrictApprox(dir.z, dirRef.z, eps), "Mat4 TransformDir3 diff")
+		t.Assert(
+			StrictApprox(dir.x, dirRef.x, eps) && StrictApprox(dir.y, dirRef.y, eps) &&
+				StrictApprox(dir.z, dirRef.z, eps),
+			"Mat4 TransformDir3 diff"
+		)
 		i += 1
 	}
 }

@@ -159,7 +159,9 @@ def Vec4 {
 
 	pub fun Normalize(self) -> Vec4 {
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec4.Zero()
+		}
 		if m >= SAFE_MIN && m <= SAFE_MAX {
 			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
 			return Vec4{
@@ -203,14 +205,18 @@ def Vec4 {
 
 	pub fun Project(self, onto: Vec4) -> Vec4 {
 		let m = math.Max(math.Max(math.Abs(onto.x), math.Abs(onto.y)), math.Max(math.Abs(onto.z), math.Abs(onto.w)))
-		if !(m > 0.0) || m > F64_MAX { return Vec4.Zero() }
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec4.Zero()
+		}
 		let ux = onto.x / m
 		let uy = onto.y / m
 		let uz = onto.z / m
 		let uw = onto.w / m
 		let uLenSq = ux * ux + uy * uy + uz * uz + uw * uw
 		let sm = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(sm > 0.0) || sm > F64_MAX { return Vec4.Zero() }
+		if !(sm > 0.0) || sm > F64_MAX {
+			return Vec4.Zero()
+		}
 		let scale = sm * ((self.x / sm * ux + self.y / sm * uy + self.z / sm * uz + self.w / sm * uw) / uLenSq)
 		Vec4{
 			x: ux * scale
@@ -225,7 +231,8 @@ def Vec4 {
 	pub fun AngleBetween(self, other: Vec4) -> F64 {
 		let u = self.Normalize()
 		let v = other.Normalize()
-		if u.x == 0.0 && u.y == 0.0 && u.z == 0.0 && u.w == 0.0 || v.x == 0.0 && v.y == 0.0 && v.z == 0.0 && v.w == 0.0 {
+		if (u.x == 0.0 && u.y == 0.0 && u.z == 0.0 && u.w == 0.0) ||
+				(v.x == 0.0 && v.y == 0.0 && v.z == 0.0 && v.w == 0.0) {
 			return 0.0
 		}
 		let ux = u.x
@@ -310,7 +317,8 @@ def Vec4 {
 	/// Returns `true` if all components of `self` and `other` differ by at most `eps`.
 
 	pub fun ApproxEqEps(self, other: Vec4, eps: F64) -> Bool {
-		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) && ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
+		ApproxEqEps(self.x, other.x, eps) && ApproxEqEps(self.y, other.y, eps) &&
+			ApproxEqEps(self.z, other.z, eps) && ApproxEqEps(self.w, other.w, eps)
 	}
 
 	/// Returns `true` if all components of `self` and `other` differ by at most `EPSILON`.
