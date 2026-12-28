@@ -119,8 +119,10 @@ def Ray3 {
 
 		var tMin = -F64_MAX
 		var tMax = F64_MAX
-		var nMin = Vec3.Zero()
-		var nMax = Vec3.Zero()
+		var minAxis: I64 = -1
+		var minSign: F64 = 0.0
+		var maxAxis: I64 = -1
+		var maxSign: F64 = 0.0
 
 		// X slab
 		if math.Abs(d.x) <= ZERO_LEN_EPS {
@@ -142,11 +144,13 @@ def Ray3 {
 			}
 			if t1 > tMin {
 				tMin = t1
-				nMin = Vec3.New(nx1, 0.0, 0.0)
+				minAxis = 0
+				minSign = nx1
 			}
 			if t2 < tMax {
 				tMax = t2
-				nMax = Vec3.New(nx2, 0.0, 0.0)
+				maxAxis = 0
+				maxSign = nx2
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -173,11 +177,13 @@ def Ray3 {
 			}
 			if t1 > tMin {
 				tMin = t1
-				nMin = Vec3.New(0.0, ny1, 0.0)
+				minAxis = 1
+				minSign = ny1
 			}
 			if t2 < tMax {
 				tMax = t2
-				nMax = Vec3.New(0.0, ny2, 0.0)
+				maxAxis = 1
+				maxSign = ny2
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -204,11 +210,13 @@ def Ray3 {
 			}
 			if t1 > tMin {
 				tMin = t1
-				nMin = Vec3.New(0.0, 0.0, nz1)
+				minAxis = 2
+				minSign = nz1
 			}
 			if t2 < tMax {
 				tMax = t2
-				nMax = Vec3.New(0.0, 0.0, nz2)
+				maxAxis = 2
+				maxSign = nz2
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -218,10 +226,18 @@ def Ray3 {
 		if tMax < 0.0 {
 			return RayHit3Miss()
 		}
-		let t = if tMin >= 0.0 { tMin } else { tMax }
-		var n = if tMin >= 0.0 { nMin } else { nMax }
-		if n.LenSq() <= ZERO_LEN_SQ_EPS {
-			n = -d
+		let useMin = tMin >= 0.0
+		let t = if useMin { tMin } else { tMax }
+		let axis = if useMin { minAxis } else { maxAxis }
+		let sign = if useMin { minSign } else { maxSign }
+		let n = if axis == 0 {
+			Vec3.New(sign, 0.0, 0.0)
+		} else if axis == 1 {
+			Vec3.New(0.0, sign, 0.0)
+		} else if axis == 2 {
+			Vec3.New(0.0, 0.0, sign)
+		} else {
+			-d
 		}
 		RayHit3{
 			hit: true
