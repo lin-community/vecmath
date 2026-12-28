@@ -6,89 +6,89 @@ import std.testing
 fun BenchVec3Dot(b: ^testing.Bench) {
 	let a = Vec3.New(3.0, -4.0, 12.0)
 	let c = Vec3.New(-2.0, 5.0, 1.0)
-	b.Iter(() => { b.Keep(a.Dot(c)) })
+	b.Iter { => b.Keep(a.Dot(c)) }
 }
 
 @Bench
 fun BenchVec3Cross(b: ^testing.Bench) {
 	let a = Vec3.New(3.0, -4.0, 12.0)
 	let c = Vec3.New(-2.0, 5.0, 1.0)
-	b.Iter(() => { b.Keep(a.Cross(c)) })
+	b.Iter { => b.Keep(a.Cross(c)) }
 }
 
 @Bench
 fun BenchVec3Normalize(b: ^testing.Bench) {
 	let a = Vec3.New(3.0, -4.0, 12.0)
-	b.Iter(() => { b.Keep(a.Normalize()) })
+	b.Iter { => b.Keep(a.Normalize()) }
 }
 
 @Bench
 fun BenchVec3Len(b: ^testing.Bench) {
 	let a = Vec3.New(3.0, -4.0, 12.0)
-	b.Iter(() => { b.Keep(a.Len()) })
+	b.Iter { => b.Keep(a.Len()) }
 }
 
 @Bench
 fun BenchMat3Mul(b: ^testing.Bench) {
 	let a = Mat3.RotateZ(0.7) * Mat3.Translate(Vec2.New(1.0, 2.0))
 	let c = Mat3.Scale(Vec3.New(2.0, 3.0, 4.0))
-	b.Iter(() => { b.Keep(a * c) })
+	b.Iter { => b.Keep(a * c) }
 }
 
 @Bench
 fun BenchMat4Mul(b: ^testing.Bench) {
 	let a = Mat4.RotateY(-1.1) * Mat4.Translate(Vec3.New(4.0, -2.0, 7.0))
 	let c = Mat4.Scale(Vec3.New(2.0, 3.0, 4.0))
-	b.Iter(() => { b.Keep(a * c) })
+	b.Iter { => b.Keep(a * c) }
 }
 
 @Bench
 fun BenchMat4MulVec4(b: ^testing.Bench) {
 	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
 	let v = Vec4.New(1.25, -2.5, 3.75, 1.0)
-	b.Iter(() => { b.Keep(m.MulVec4(v)) })
+	b.Iter { => b.Keep(m.MulVec4(v)) }
 }
 
 @Bench
 fun BenchMat4TransformPoint3(b: ^testing.Bench) {
 	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
 	let p = Vec3.New(1.25, -2.5, 3.75)
-	b.Iter(() => { b.Keep(m.TransformPoint3(p)) })
+	b.Iter { => b.Keep(m.TransformPoint3(p)) }
 }
 
 @Bench
 fun BenchMat4Inverse(b: ^testing.Bench) {
 	let m = Mat4.FromTRS(Vec3.New(1.0, 2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(2.0, 1.5, 0.5))
-	b.Iter(() => { b.Keep(m.Inverse()) })
+	b.Iter { => b.Keep(m.Inverse()) }
 }
 
 @Bench
 fun BenchQuatMul(b: ^testing.Bench) {
 	let a = Quat.FromEuler(0.3, -0.7, 0.2)
 	let c = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.8)
-	b.Iter(() => { b.Keep(a * c) })
+	b.Iter { => b.Keep(a * c) }
 }
 
 @Bench
 fun BenchQuatRotateVec3(b: ^testing.Bench) {
 	let q = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.8)
 	let v = Vec3.New(1.25, -2.5, 3.75)
-	b.Iter(() => { b.Keep(q.RotateVec3(v)) })
+	b.Iter { => b.Keep(q.RotateVec3(v)) }
 }
 
 @Bench
 fun BenchQuatSlerp(b: ^testing.Bench) {
 	let a = Quat.FromAxisAngle(Vec3.New(1.0, 2.0, -1.0).Normalize(), 0.2)
 	let c = Quat.FromAxisAngle(Vec3.New(-2.0, 1.0, 3.0).Normalize(), 1.1)
-	b.Iter(() => { b.Keep(Quat.Slerp(a, c, 0.35)) })
+	b.Iter { => b.Keep(Quat.Slerp(a, c, 0.35)) }
 }
 
 @Bench
 fun BenchTransformPointsBatchF32_10k(b: ^testing.Bench) {
 	let count: I64 = 10000
 	let mat = Mat4.FromTRS(Vec3.New(1.0, -2.0, 3.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.New(1.2, 0.9, 1.5))
-	var src: List[F32] = List[F32].WithCapacity(count * 3)
-	var dst: List[F32] = List[F32].WithCapacity(count * 3)
+	let src: List[F32] = List[F32].WithCapacity(count * 3)
+	let dst: List[F32] = List[F32].WithCapacity(count * 3)
 	var i: I64 = 0
 	for i < count {
 		src.Push((i % 97) as F32 * 0.25f32 - 12.0f32)
@@ -100,21 +100,21 @@ fun BenchTransformPointsBatchF32_10k(b: ^testing.Bench) {
 		i += 1
 	}
 	let srcSlice = src.AsSlice()
-	b.Iter(() => {
+	b.Iter { =>
 		var out = dst
 		let n = TransformPointsBatchF32(mat, srcSlice, var out, count)
 		b.Keep(n)
 		b.Keep(out[0])
 		b.Keep(out[count * 3 - 1])
-	})
+	}
 }
 
 @Bench
 fun BenchTransformVec4BatchF32_10k(b: ^testing.Bench) {
 	let count: I64 = 10000
 	let mat = Mat4.Perspective(DegToRad(60.0), 16.0 / 9.0, 0.1, 100.0) * Mat4.FromTRS(Vec3.New(1.0, -2.0, -10.0), Quat.FromEuler(0.3, -0.7, 0.2), Vec3.One())
-	var src: List[F32] = List[F32].WithCapacity(count * 4)
-	var dst: List[F32] = List[F32].WithCapacity(count * 4)
+	let src: List[F32] = List[F32].WithCapacity(count * 4)
+	let dst: List[F32] = List[F32].WithCapacity(count * 4)
 	var i: I64 = 0
 	for i < count {
 		src.Push((i % 97) as F32 * 0.25f32 - 12.0f32)
@@ -128,13 +128,13 @@ fun BenchTransformVec4BatchF32_10k(b: ^testing.Bench) {
 		i += 1
 	}
 	let srcSlice = src.AsSlice()
-	b.Iter(() => {
+	b.Iter { =>
 		var out = dst
 		let n = TransformVec4BatchF32(mat, srcSlice, var out, count)
 		b.Keep(n)
 		b.Keep(out[0])
 		b.Keep(out[count * 4 - 1])
-	})
+	}
 }
 
 @Bench
@@ -142,7 +142,7 @@ fun BenchFrustumCullAabb1000(b: ^testing.Bench) {
 	let view = Mat4.LookAt(Vec3.New(0.0, 2.0, 12.0), Vec3.Zero(), Vec3.UnitY())
 	let proj = Mat4.Perspective(DegToRad(60.0), 16.0 / 9.0, 0.5, 80.0)
 	let frustum = Frustum3.FromViewProj(proj * view)
-	var boxes: List[Aabb3] = List[Aabb3].WithCapacity(1000)
+	let boxes: List[Aabb3] = List[Aabb3].WithCapacity(1000)
 	var i: I64 = 0
 	for i < 1000 {
 		let x = (i % 25 - 12) as F64 * 2.5
@@ -151,7 +151,7 @@ fun BenchFrustumCullAabb1000(b: ^testing.Bench) {
 		boxes.Push(Aabb3.FromCenterHalfExtents(Vec3.New(x, y, z), Vec3.New(1.0, 1.0, 1.0)))
 		i += 1
 	}
-	b.Iter(() => {
+	b.Iter { =>
 		var visible: I64 = 0
 		var idx: I64 = 0
 		for idx < 1000 {
@@ -161,12 +161,12 @@ fun BenchFrustumCullAabb1000(b: ^testing.Bench) {
 			idx += 1
 		}
 		b.Keep(visible)
-	})
+	}
 }
 
 @Bench
 fun BenchRayIntersectAabb1000(b: ^testing.Bench) {
-	var boxes: List[Aabb3] = List[Aabb3].WithCapacity(1000)
+	let boxes: List[Aabb3] = List[Aabb3].WithCapacity(1000)
 	var i: I64 = 0
 	for i < 1000 {
 		let x = (i % 20 - 10) as F64 * 1.5
@@ -176,7 +176,7 @@ fun BenchRayIntersectAabb1000(b: ^testing.Bench) {
 		i += 1
 	}
 	let ray = Ray3.New(Vec3.Zero(), Vec3.New(0.15, -0.05, -1.0))
-	b.Iter(() => {
+	b.Iter { =>
 		var hits: I64 = 0
 		var idx: I64 = 0
 		for idx < 1000 {
@@ -186,5 +186,5 @@ fun BenchRayIntersectAabb1000(b: ^testing.Bench) {
 			idx += 1
 		}
 		b.Keep(hits)
-	})
+	}
 }

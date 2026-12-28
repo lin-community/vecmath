@@ -1,6 +1,5 @@
 @file:When(BuildTarget.IS_TEST)
 
-import core.math
 import std.testing
 
 fun GeoLcg(var state: U64) -> U64 {
@@ -111,12 +110,14 @@ fun TestRayIntersectAabb(t: ^testing.Test) {
 fun TestCapsule3AndRayIntersect(t: ^testing.Test) {
 	let cap = Capsule3.New(Vec3.New(0.0, -2.0, 0.0), Vec3.New(0.0, 2.0, 0.0), 1.0)
 	t.Assert(
-		cap.ClosestPointOnSegment(Vec3.New(3.0, 0.5, 0.0)).ApproxEqEps(Vec3.New(0.0, 0.5, 0.0), 1e-12),
-		"closest mid"
+		cap.ClosestPointOnSegment(Vec3.New(3.0, 0.5, 0.0))
+			.ApproxEqEps(Vec3.New(0.0, 0.5, 0.0), 1e-12),
+		"closest mid",
 	)
 	t.Assert(
-		cap.ClosestPointOnSegment(Vec3.New(0.0, 5.0, 0.0)).ApproxEqEps(Vec3.New(0.0, 2.0, 0.0), 1e-12),
-		"closest top"
+		cap.ClosestPointOnSegment(Vec3.New(0.0, 5.0, 0.0))
+			.ApproxEqEps(Vec3.New(0.0, 2.0, 0.0), 1e-12),
+		"closest top",
 	)
 	t.Assert(cap.ContainsPoint(Vec3.New(0.5, 0.0, 0.5)), "point inside body")
 	t.Assert(cap.ContainsPoint(Vec3.New(0.0, 2.9, 0.0)), "point inside cap")
@@ -216,7 +217,7 @@ fun TestFrustum3GLAndZODifferentialNoFalseNegatives(t: ^testing.Test) {
 					box3.min.z
 				} else {
 					box3.max.z
-				}
+				},
 			)
 			let glClip = vpGL.MulVec4(corner.Extend(1.0))
 			if glClip.w > 0.0 && glClip.x >= -glClip.w && glClip.x <= glClip.w &&
@@ -236,14 +237,14 @@ fun TestFrustum3GLAndZODifferentialNoFalseNegatives(t: ^testing.Test) {
 			t.Assert(fGL.IntersectsAabb(box3), "GL frustum must not falsely cull visible AABB")
 			t.Assert(
 				fGL.IntersectsSphere(BoundingSphere.New(box3.Center(), box3.HalfExtents().Len())),
-				"GL frustum must not falsely cull enclosing sphere"
+				"GL frustum must not falsely cull enclosing sphere",
 			)
 		}
 		if anyInZO {
 			t.Assert(fZO.IntersectsAabb(box3), "ZO frustum must not falsely cull visible AABB")
 			t.Assert(
 				fZO.IntersectsSphere(BoundingSphere.New(box3.Center(), box3.HalfExtents().Len())),
-				"ZO frustum must not falsely cull enclosing sphere"
+				"ZO frustum must not falsely cull enclosing sphere",
 			)
 		}
 		i += 1
@@ -314,31 +315,31 @@ fun TestMat4MulF64x4FmaDifferential(t: ^testing.Test) {
 			Vec3.New(
 				GeoRandF64(var seed, -50.0, 50.0),
 				GeoRandF64(var seed, -50.0, 50.0),
-				GeoRandF64(var seed, -50.0, 50.0)
+				GeoRandF64(var seed, -50.0, 50.0),
 			),
 			Quat.FromEuler(GeoRandF64(var seed, -PI, PI), GeoRandF64(var seed, -PI, PI), GeoRandF64(var seed, -PI, PI)),
-			Vec3.New(GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0))
+			Vec3.New(GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0), GeoRandF64(var seed, 0.1, 5.0)),
 		)
 		let b = if (i & 1) == 0 {
 			Mat4.Perspective(
 				GeoRandF64(var seed, 0.3, 2.0),
 				GeoRandF64(var seed, 0.5, 2.5),
 				GeoRandF64(var seed, 0.05, 1.0),
-				GeoRandF64(var seed, 10.0, 500.0)
+				GeoRandF64(var seed, 10.0, 500.0),
 			)
 		} else {
 			Mat4.FromTRS(
 				Vec3.New(
 					GeoRandF64(var seed, -20.0, 20.0),
 					GeoRandF64(var seed, -20.0, 20.0),
-					GeoRandF64(var seed, -20.0, 20.0)
+					GeoRandF64(var seed, -20.0, 20.0),
 				),
 				Quat.FromEuler(
 					GeoRandF64(var seed, -PI, PI),
 					GeoRandF64(var seed, -PI, PI),
-					GeoRandF64(var seed, -PI, PI)
+					GeoRandF64(var seed, -PI, PI),
 				),
-				Vec3.New(GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0))
+				Vec3.New(GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0), GeoRandF64(var seed, 0.2, 3.0)),
 			)
 		}
 		let refMat = Mat4MulScalar(a, b)

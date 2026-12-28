@@ -106,7 +106,7 @@ def Mat3 {
 			m: [
 				t * x * x + c, t * x * y + s * z, t * x * z - s * y, t * x * y - s * z,
 				t * y * y + c, t * y * z + s * x, t * x * z + s * y, t * y * z - s * x,
-				t * z * z + c
+				t * z * z + c,
 			]
 		}
 	}
@@ -168,7 +168,7 @@ def Mat3 {
 		Mat3{
 			m: [
 				self.m[0], self.m[3], self.m[6], self.m[1], self.m[4], self.m[7], self.m[2],
-				self.m[5], self.m[8]
+				self.m[5], self.m[8],
 			]
 		}
 	}
@@ -219,7 +219,7 @@ def Mat3 {
 		let a8 = math.Abs(m22)
 		let scale = math.Max(
 			math.Max(math.Max(a0, a1), math.Max(a2, a3)),
-			math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8))
+			math.Max(math.Max(a4, a5), math.Max(math.Max(a6, a7), a8)),
 		)
 		if scale == 0.0 {
 			return .None
@@ -254,7 +254,7 @@ def Mat3 {
 		.Some(Mat3{
 			m: [
 				c00 * outScale, c01 * outScale, c02 * outScale, c10 * outScale, c11 * outScale,
-				c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale
+				c12 * outScale, c20 * outScale, c21 * outScale, c22 * outScale,
 			]
 		})
 	}
@@ -282,7 +282,7 @@ def Mat3: Add, Sub, Mul {
 			m: [
 				self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2],
 				self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5],
-				self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8]
+				self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8],
 			]
 		}
 	}
@@ -292,7 +292,7 @@ def Mat3: Add, Sub, Mul {
 			m: [
 				self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2],
 				self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5],
-				self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8]
+				self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8],
 			]
 		}
 	}
@@ -322,7 +322,7 @@ def Mat3: Add, Sub, Mul {
 				s2 * o0 + s5 * o1 + s8 * o2, s0 * o3 + s3 * o4 + s6 * o5,
 				s1 * o3 + s4 * o4 + s7 * o5, s2 * o3 + s5 * o4 + s8 * o5,
 				s0 * o6 + s3 * o7 + s6 * o8, s1 * o6 + s4 * o7 + s7 * o8,
-				s2 * o6 + s5 * o7 + s8 * o8
+				s2 * o6 + s5 * o7 + s8 * o8,
 			]
 		}
 	}
