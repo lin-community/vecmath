@@ -105,13 +105,14 @@ def Vec3 {
 	/// Returns a unit-length vector in the direction of `self`, or `Vec3.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec3 {
+		let sumSq = self.x * self.x + self.y * self.y + self.z * self.z
+		if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+			let inv = 1.0 / math.Sqrt(sumSq)
+			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
+		}
 		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
 		if !(m > 0.0) || m > F64_MAX {
 			return Vec3.Zero()
-		}
-		if m >= SAFE_MIN && m <= SAFE_MAX {
-			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
-			return Vec3{ x: self.x * inv; y: self.y * inv; z: self.z * inv }
 		}
 		let sx = self.x / m
 		let sy = self.y / m
@@ -158,25 +159,26 @@ def Vec3 {
 	/// Returns the unsigned angle in radians (`[0, PI]`) between `self` and `other`, or `0.0` if either is zero.
 
 	pub fun AngleBetween(self, other: Vec3) -> F64 {
+		let la = self.x * self.x + self.y * self.y + self.z * self.z
+		let lb = other.x * other.x + other.y * other.y + other.z * other.z
+		if la >= 1e-100 && la <= 1e100 && lb >= 1e-100 && lb <= 1e100 {
+			let cx = self.y * other.z - self.z * other.y
+			let cy = self.z * other.x - self.x * other.z
+			let cz = self.x * other.y - self.y * other.x
+			let dot = self.x * other.x + self.y * other.y + self.z * other.z
+			return math.Atan2(math.Sqrt(cx * cx + cy * cy + cz * cz), dot)
+		}
 		let ma = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Abs(self.z))
 		let mb = math.Max(math.Max(math.Abs(other.x), math.Abs(other.y)), math.Abs(other.z))
 		if !(ma > 0.0) || ma > F64_MAX || !(mb > 0.0) || mb > F64_MAX {
 			return 0.0
 		}
-		var ax = self.x
-		var ay = self.y
-		var az = self.z
-		var bx = other.x
-		var by = other.y
-		var bz = other.z
-		if ma < 1e-50 || ma > 1e50 || mb < 1e-50 || mb > 1e50 {
-			ax = ax / ma
-			ay = ay / ma
-			az = az / ma
-			bx = bx / mb
-			by = by / mb
-			bz = bz / mb
-		}
+		let ax = self.x / ma
+		let ay = self.y / ma
+		let az = self.z / ma
+		let bx = other.x / mb
+		let by = other.y / mb
+		let bz = other.z / mb
 		let cx = ay * bz - az * by
 		let cy = az * bx - ax * bz
 		let cz = ax * by - ay * bx

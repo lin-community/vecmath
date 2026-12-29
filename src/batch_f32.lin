@@ -86,85 +86,69 @@ unsafe fun TransformPointsBatchPtrScalar(mat: Mat4, src: *F32, dst: *F32, count:
 @NoGC
 // SAFETY: caller guarantees `src` and `dst` are pinned and hold at least `count * 3` `F32` elements.
 unsafe fun TransformPointsBatchPtrVec16(mat: Mat4, src: *F32, dst: *F32, count: I64, isAffine: Bool) {
-	let m00 = simd.F32x4.Splat(mat.m[0] as F32)
-	let m10 = simd.F32x4.Splat(mat.m[1] as F32)
-	let m20 = simd.F32x4.Splat(mat.m[2] as F32)
-	let m30 = simd.F32x4.Splat(mat.m[3] as F32)
-	let m01 = simd.F32x4.Splat(mat.m[4] as F32)
-	let m11 = simd.F32x4.Splat(mat.m[5] as F32)
-	let m21 = simd.F32x4.Splat(mat.m[6] as F32)
-	let m31 = simd.F32x4.Splat(mat.m[7] as F32)
-	let m02 = simd.F32x4.Splat(mat.m[8] as F32)
-	let m12 = simd.F32x4.Splat(mat.m[9] as F32)
-	let m22 = simd.F32x4.Splat(mat.m[10] as F32)
-	let m32 = simd.F32x4.Splat(mat.m[11] as F32)
-	let m03 = simd.F32x4.Splat(mat.m[12] as F32)
-	let m13 = simd.F32x4.Splat(mat.m[13] as F32)
-	let m23 = simd.F32x4.Splat(mat.m[14] as F32)
-	let m33 = simd.F32x4.Splat(mat.m[15] as F32)
+	let col0 = simd.F32x4.New(mat.m[0] as F32, mat.m[1] as F32, mat.m[2] as F32, mat.m[3] as F32)
+	let col1 = simd.F32x4.New(mat.m[4] as F32, mat.m[5] as F32, mat.m[6] as F32, mat.m[7] as F32)
+	let col2 = simd.F32x4.New(mat.m[8] as F32, mat.m[9] as F32, mat.m[10] as F32, mat.m[11] as F32)
+	let col3 = simd.F32x4.New(mat.m[12] as F32, mat.m[13] as F32, mat.m[14] as F32, mat.m[15] as F32)
 
 	var i: I64 = 0
-	for i + 4 <= count {
-		let base = i * 3
-		// SAFETY: loop guard ensures `base + 11 < count * 3` within caller-guaranteed bounds.
-		unsafe {
-			let vx = simd.F32x4.New(*(src + base), *(src + base + 3), *(src + base + 6), *(src + base + 9))
-			let vy = simd.F32x4.New(*(src + base + 1), *(src + base + 4), *(src + base + 7), *(src + base + 10))
-			let vz = simd.F32x4.New(*(src + base + 2), *(src + base + 5), *(src + base + 8), *(src + base + 11))
+	if isAffine {
+		for i + 2 <= count {
+			let base = i * 3
+			// SAFETY: loop guard ensures `base + 5 < count * 3` within caller-guaranteed bounds.
+			unsafe {
+				let a0 = col2.Fma(simd.F32x4.Splat(*(src + base + 2)), col3)
+				let a1 = col1.Fma(simd.F32x4.Splat(*(src + base + 1)), a0)
+				let r0 = col0.Fma(simd.F32x4.Splat(*(src + base)), a1)
 
-			var rx = m00.Fma(vx, m01.Fma(vy, m02.Fma(vz, m03)))
-			var ry = m10.Fma(vx, m11.Fma(vy, m12.Fma(vz, m13)))
-			var rz = m20.Fma(vx, m21.Fma(vy, m22.Fma(vz, m23)))
-			if !isAffine {
-				let rw = m30.Fma(vx, m31.Fma(vy, m32.Fma(vz, m33)))
-				let w0 = if AbsF32(rw.x0) > PROJ_W_EPS_F32 && rw.x0 != 1.0f32 {
-					1.0f32 / rw.x0
-				} else {
-					1.0f32
-				}
-				let w1 = if AbsF32(rw.x1) > PROJ_W_EPS_F32 && rw.x1 != 1.0f32 {
-					1.0f32 / rw.x1
-				} else {
-					1.0f32
-				}
-				let w2 = if AbsF32(rw.x2) > PROJ_W_EPS_F32 && rw.x2 != 1.0f32 {
-					1.0f32 / rw.x2
-				} else {
-					1.0f32
-				}
-				let w3 = if AbsF32(rw.x3) > PROJ_W_EPS_F32 && rw.x3 != 1.0f32 {
-					1.0f32 / rw.x3
-				} else {
-					1.0f32
-				}
-				let invW = simd.F32x4.New(w0, w1, w2, w3)
-				rx = rx.Mul(invW)
-				ry = ry.Mul(invW)
-				rz = rz.Mul(invW)
+				let b0 = col2.Fma(simd.F32x4.Splat(*(src + base + 5)), col3)
+				let b1 = col1.Fma(simd.F32x4.Splat(*(src + base + 4)), b0)
+				let r1 = col0.Fma(simd.F32x4.Splat(*(src + base + 3)), b1)
+
+				*(dst + base) = r0.x0
+				*(dst + base + 1) = r0.x1
+				*(dst + base + 2) = r0.x2
+				*(dst + base + 3) = r1.x0
+				*(dst + base + 4) = r1.x1
+				*(dst + base + 5) = r1.x2
 			}
-
-			*(dst + base) = rx.x0
-			*(dst + base + 1) = ry.x0
-			*(dst + base + 2) = rz.x0
-			*(dst + base + 3) = rx.x1
-			*(dst + base + 4) = ry.x1
-			*(dst + base + 5) = rz.x1
-			*(dst + base + 6) = rx.x2
-			*(dst + base + 7) = ry.x2
-			*(dst + base + 8) = rz.x2
-			*(dst + base + 9) = rx.x3
-			*(dst + base + 10) = ry.x3
-			*(dst + base + 11) = rz.x3
+			i += 2
 		}
-		i += 4
+		if i < count {
+			let base = i * 3
+			// SAFETY: `base + 2 < count * 3` within caller-guaranteed bounds.
+			unsafe {
+				let a0 = col2.Fma(simd.F32x4.Splat(*(src + base + 2)), col3)
+				let a1 = col1.Fma(simd.F32x4.Splat(*(src + base + 1)), a0)
+				let r0 = col0.Fma(simd.F32x4.Splat(*(src + base)), a1)
+				*(dst + base) = r0.x0
+				*(dst + base + 1) = r0.x1
+				*(dst + base + 2) = r0.x2
+			}
+		}
+		return
 	}
-	if i < count {
-		let rem = count - i
-		let off = i * 3
-		// SAFETY: `off + rem * 3 == count * 3`, within caller-guaranteed bounds.
+
+	for i < count {
+		let base = i * 3
+		// SAFETY: loop guard ensures `base + 2 < count * 3` within caller-guaranteed bounds.
 		unsafe {
-			TransformPointsBatchPtrScalar(mat, src + off, dst + off, rem, isAffine)
+			let a0 = col2.Fma(simd.F32x4.Splat(*(src + base + 2)), col3)
+			let a1 = col1.Fma(simd.F32x4.Splat(*(src + base + 1)), a0)
+			let r = col0.Fma(simd.F32x4.Splat(*(src + base)), a1)
+			let rw = r.x3
+			if AbsF32(rw) > PROJ_W_EPS_F32 && rw != 1.0f32 {
+				let invW = 1.0f32 / rw
+				*(dst + base) = r.x0 * invW
+				*(dst + base + 1) = r.x1 * invW
+				*(dst + base + 2) = r.x2 * invW
+			} else {
+				*(dst + base) = r.x0
+				*(dst + base + 1) = r.x1
+				*(dst + base + 2) = r.x2
+			}
 		}
+		i += 1
 	}
 }
 
@@ -345,9 +329,28 @@ unsafe fun TransformVec4BatchPtrVec16(mat: Mat4, src: *F32, dst: *F32, count: I6
 	let col3 = simd.F32x4.New(mat.m[12] as F32, mat.m[13] as F32, mat.m[14] as F32, mat.m[15] as F32)
 
 	var i: I64 = 0
-	for i < count {
+	for i + 2 <= count {
 		let base = i * 4
-		// SAFETY: loop guard ensures `base + 3 < count * 4` within caller-guaranteed bounds.
+		// SAFETY: loop guard ensures `base + 7 < count * 4` within caller-guaranteed bounds.
+		unsafe {
+			let v0 = simd.F32x4.Load(src + base)
+			let v1 = simd.F32x4.Load(src + base + 4)
+			let a0 = col0.Mul(simd.F32x4.Splat(v0.x0))
+			let b0 = col0.Mul(simd.F32x4.Splat(v1.x0))
+			let a1 = col1.Fma(simd.F32x4.Splat(v0.x1), a0)
+			let b1 = col1.Fma(simd.F32x4.Splat(v1.x1), b0)
+			let a2 = col2.Fma(simd.F32x4.Splat(v0.x2), a1)
+			let b2 = col2.Fma(simd.F32x4.Splat(v1.x2), b1)
+			let a3 = col3.Fma(simd.F32x4.Splat(v0.x3), a2)
+			let b3 = col3.Fma(simd.F32x4.Splat(v1.x3), b2)
+			a3.Store(dst + base)
+			b3.Store(dst + base + 4)
+		}
+		i += 2
+	}
+	if i < count {
+		let base = i * 4
+		// SAFETY: `base + 3 < count * 4` within caller-guaranteed bounds.
 		unsafe {
 			let v = simd.F32x4.Load(src + base)
 			let r0 = col0.Mul(simd.F32x4.Splat(v.x0))
@@ -356,7 +359,6 @@ unsafe fun TransformVec4BatchPtrVec16(mat: Mat4, src: *F32, dst: *F32, count: I6
 			let r3 = col3.Fma(simd.F32x4.Splat(v.x3), r2)
 			r3.Store(dst + base)
 		}
-		i += 1
 	}
 }
 

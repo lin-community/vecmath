@@ -106,14 +106,27 @@ def Ray3 {
 
 	/// Intersects `self` with axis-aligned box `box3` using the slab method.
 	pub fun IntersectAabb(self, box3: Aabb3) -> RayHit3 {
-		if !IsFiniteVec3(self.origin) || !IsFiniteVec3(box3.min) || !IsFiniteVec3(box3.max) {
+		let ox = self.origin.x
+		let oy = self.origin.y
+		let oz = self.origin.z
+		let minX = box3.min.x
+		let minY = box3.min.y
+		let minZ = box3.min.z
+		let maxX = box3.max.x
+		let maxY = box3.max.y
+		let maxZ = box3.max.z
+		if ox - ox + (oy - oy) + (oz - oz) + (minX - minX) + (minY - minY) + (minZ - minZ) +
+				(maxX - maxX) + (maxY - maxY) + (maxZ - maxZ) != 0.0 {
 			return RayHit3Miss()
 		}
-		if box3.min.x > box3.max.x || box3.min.y > box3.max.y || box3.min.z > box3.max.z {
+		if minX > maxX || minY > maxY || minZ > maxZ {
 			return RayHit3Miss()
 		}
 		let d = RayUnitDir(self.dir)
-		if d.LenSq() <= ZERO_LEN_SQ_EPS {
+		let dx = d.x
+		let dy = d.y
+		let dz = d.z
+		if dx * dx + dy * dy + dz * dz <= ZERO_LEN_SQ_EPS {
 			return RayHit3Miss()
 		}
 
@@ -125,32 +138,27 @@ def Ray3 {
 		var maxSign: F64 = 0.0
 
 		// X slab
-		if math.Abs(d.x) <= ZERO_LEN_EPS {
-			if self.origin.x < box3.min.x || self.origin.x > box3.max.x {
+		if math.Abs(dx) <= ZERO_LEN_EPS {
+			if ox < minX || ox > maxX {
 				return RayHit3Miss()
 			}
 		} else {
-			let invX = 1.0 / d.x
-			var t1 = (box3.min.x - self.origin.x) * invX
-			var t2 = (box3.max.x - self.origin.x) * invX
-			var nx1 = -1.0
-			var nx2 = 1.0
-			if t1 > t2 {
-				let tmp = t1
-				t1 = t2
-				t2 = tmp
-				nx1 = 1.0
-				nx2 = -1.0
+			let invX = 1.0 / dx
+			let t1 = ((if invX >= 0.0 { minX } else { maxX }) - ox) * invX
+			let t2 = ((if invX >= 0.0 { maxX } else { minX }) - ox) * invX
+			if t2 < 0.0 {
+				return RayHit3Miss()
 			}
+			let nx = if invX >= 0.0 { -1.0 } else { 1.0 }
 			if t1 > tMin {
 				tMin = t1
 				minAxis = 0
-				minSign = nx1
+				minSign = nx
 			}
 			if t2 < tMax {
 				tMax = t2
 				maxAxis = 0
-				maxSign = nx2
+				maxSign = -nx
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -158,32 +166,27 @@ def Ray3 {
 		}
 
 		// Y slab
-		if math.Abs(d.y) <= ZERO_LEN_EPS {
-			if self.origin.y < box3.min.y || self.origin.y > box3.max.y {
+		if math.Abs(dy) <= ZERO_LEN_EPS {
+			if oy < minY || oy > maxY {
 				return RayHit3Miss()
 			}
 		} else {
-			let invY = 1.0 / d.y
-			var t1 = (box3.min.y - self.origin.y) * invY
-			var t2 = (box3.max.y - self.origin.y) * invY
-			var ny1 = -1.0
-			var ny2 = 1.0
-			if t1 > t2 {
-				let tmp = t1
-				t1 = t2
-				t2 = tmp
-				ny1 = 1.0
-				ny2 = -1.0
+			let invY = 1.0 / dy
+			let t1 = ((if invY >= 0.0 { minY } else { maxY }) - oy) * invY
+			let t2 = ((if invY >= 0.0 { maxY } else { minY }) - oy) * invY
+			if t2 < 0.0 {
+				return RayHit3Miss()
 			}
+			let ny = if invY >= 0.0 { -1.0 } else { 1.0 }
 			if t1 > tMin {
 				tMin = t1
 				minAxis = 1
-				minSign = ny1
+				minSign = ny
 			}
 			if t2 < tMax {
 				tMax = t2
 				maxAxis = 1
-				maxSign = ny2
+				maxSign = -ny
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -191,32 +194,27 @@ def Ray3 {
 		}
 
 		// Z slab
-		if math.Abs(d.z) <= ZERO_LEN_EPS {
-			if self.origin.z < box3.min.z || self.origin.z > box3.max.z {
+		if math.Abs(dz) <= ZERO_LEN_EPS {
+			if oz < minZ || oz > maxZ {
 				return RayHit3Miss()
 			}
 		} else {
-			let invZ = 1.0 / d.z
-			var t1 = (box3.min.z - self.origin.z) * invZ
-			var t2 = (box3.max.z - self.origin.z) * invZ
-			var nz1 = -1.0
-			var nz2 = 1.0
-			if t1 > t2 {
-				let tmp = t1
-				t1 = t2
-				t2 = tmp
-				nz1 = 1.0
-				nz2 = -1.0
+			let invZ = 1.0 / dz
+			let t1 = ((if invZ >= 0.0 { minZ } else { maxZ }) - oz) * invZ
+			let t2 = ((if invZ >= 0.0 { maxZ } else { minZ }) - oz) * invZ
+			if t2 < 0.0 {
+				return RayHit3Miss()
 			}
+			let nz = if invZ >= 0.0 { -1.0 } else { 1.0 }
 			if t1 > tMin {
 				tMin = t1
 				minAxis = 2
-				minSign = nz1
+				minSign = nz
 			}
 			if t2 < tMax {
 				tMax = t2
 				maxAxis = 2
-				maxSign = nz2
+				maxSign = -nz
 			}
 			if tMin > tMax {
 				return RayHit3Miss()
@@ -242,9 +240,102 @@ def Ray3 {
 		RayHit3{
 			hit: true
 			distance: t
-			point: self.origin.Add(d.Scale(t))
+			point: Vec3.New(ox + dx * t, oy + dy * t, oz + dz * t)
 			normal: n
 		}
+	}
+
+	/// Fast boolean ray-AABB intersection test without computing hit point or surface normal.
+	pub fun HitAabb(self, box3: Aabb3) -> Bool {
+		let ox = self.origin.x
+		let oy = self.origin.y
+		let oz = self.origin.z
+		let minX = box3.min.x
+		let minY = box3.min.y
+		let minZ = box3.min.z
+		let maxX = box3.max.x
+		let maxY = box3.max.y
+		let maxZ = box3.max.z
+		if ox - ox + (oy - oy) + (oz - oz) + (minX - minX) + (minY - minY) + (minZ - minZ) +
+				(maxX - maxX) + (maxY - maxY) + (maxZ - maxZ) != 0.0 {
+			return false
+		}
+		if minX > maxX || minY > maxY || minZ > maxZ {
+			return false
+		}
+		let dx = self.dir.x
+		let dy = self.dir.y
+		let dz = self.dir.z
+		let lenSq = dx * dx + dy * dy + dz * dz
+		if !(lenSq > ZERO_LEN_SQ_EPS) || !(lenSq - lenSq == 0.0) {
+			return false
+		}
+		var tMin = 0.0
+		var tMax = F64_MAX
+
+		if math.Abs(dx) <= ZERO_LEN_EPS {
+			if ox < minX || ox > maxX {
+				return false
+			}
+		} else {
+			let invX = 1.0 / dx
+			let a = (minX - ox) * invX
+			let b = (maxX - ox) * invX
+			let lo = if a < b { a } else { b }
+			let hi = if a < b { b } else { a }
+			if lo > tMin {
+				tMin = lo
+			}
+			if hi < tMax {
+				tMax = hi
+			}
+			if tMin > tMax {
+				return false
+			}
+		}
+
+		if math.Abs(dy) <= ZERO_LEN_EPS {
+			if oy < minY || oy > maxY {
+				return false
+			}
+		} else {
+			let invY = 1.0 / dy
+			let a = (minY - oy) * invY
+			let b = (maxY - oy) * invY
+			let lo = if a < b { a } else { b }
+			let hi = if a < b { b } else { a }
+			if lo > tMin {
+				tMin = lo
+			}
+			if hi < tMax {
+				tMax = hi
+			}
+			if tMin > tMax {
+				return false
+			}
+		}
+
+		if math.Abs(dz) <= ZERO_LEN_EPS {
+			if oz < minZ || oz > maxZ {
+				return false
+			}
+		} else {
+			let invZ = 1.0 / dz
+			let a = (minZ - oz) * invZ
+			let b = (maxZ - oz) * invZ
+			let lo = if a < b { a } else { b }
+			let hi = if a < b { b } else { a }
+			if lo > tMin {
+				tMin = lo
+			}
+			if hi < tMax {
+				tMax = hi
+			}
+			if tMin > tMax {
+				return false
+			}
+		}
+		true
 	}
 
 	/// Intersects `self` with capsule `cap` (finite cylinder plus hemispherical end caps).

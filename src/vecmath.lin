@@ -28,13 +28,18 @@ const F64_MAX: F64 = 1.7976931348623157e308
 const SAFE_MIN: F64 = 1e-150
 const SAFE_MAX: F64 = 1e150
 
+const SAFE_SQ_MIN: F64 = 1e-300
+const SAFE_SQ_MAX: F64 = 1e300
+
+@Inline
 fun Len2(x: F64, y: F64) -> F64 {
+	let sumSq = x * x + y * y
+	if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+		return math.Sqrt(sumSq)
+	}
 	let m = math.Max(math.Abs(x), math.Abs(y))
 	if m == 0.0 {
 		return 0.0
-	}
-	if m >= SAFE_MIN && m <= SAFE_MAX {
-		return math.Sqrt(x * x + y * y)
 	}
 	if m > F64_MAX {
 		return m
@@ -44,13 +49,15 @@ fun Len2(x: F64, y: F64) -> F64 {
 	m * math.Sqrt(sx * sx + sy * sy)
 }
 
+@Inline
 fun Len3(x: F64, y: F64, z: F64) -> F64 {
+	let sumSq = x * x + y * y + z * z
+	if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+		return math.Sqrt(sumSq)
+	}
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Abs(z))
 	if m == 0.0 {
 		return 0.0
-	}
-	if m >= SAFE_MIN && m <= SAFE_MAX {
-		return math.Sqrt(x * x + y * y + z * z)
 	}
 	if m > F64_MAX {
 		return m
@@ -61,13 +68,15 @@ fun Len3(x: F64, y: F64, z: F64) -> F64 {
 	m * math.Sqrt(sx * sx + sy * sy + sz * sz)
 }
 
+@Inline
 fun Len4(x: F64, y: F64, z: F64, w: F64) -> F64 {
+	let sumSq = x * x + y * y + z * z + w * w
+	if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+		return math.Sqrt(sumSq)
+	}
 	let m = math.Max(math.Max(math.Abs(x), math.Abs(y)), math.Max(math.Abs(z), math.Abs(w)))
 	if m == 0.0 {
 		return 0.0
-	}
-	if m >= SAFE_MIN && m <= SAFE_MAX {
-		return math.Sqrt(x * x + y * y + z * z + w * w)
 	}
 	if m > F64_MAX {
 		return m
@@ -176,6 +185,18 @@ fun FastSinCos(x: F64) -> struct(F64, F64) {
 	}
 }
 
+/// Fast `sin(x)` with degree-11 minimax polynomial on `[-pi/2, pi/2]` (`< 1e-14` error),
+/// falling back to `FastSinCos(x).0` outside `[-pi/2, pi/2]`.
+@NoGC
+@Inline
+fun FastSinSmall(x: F64) -> F64 {
+	if x >= -HALF_PI && x <= HALF_PI {
+		let r2 = x * x
+		return x * (1.0 + r2 * (-1.66666666666666324348e-1 + r2 * (8.33333333332248946124e-3 + r2 * (-1.98412698298579493134e-4 + r2 * (2.75573137070700676789e-6 + r2 * -2.50507602534068634195e-8)))))
+	}
+	FastSinCos(x).0
+}
+
 pub struct Vec2 {
 	pub x: F64 = 0.0
 	pub y: F64 = 0.0
@@ -280,13 +301,14 @@ def Vec2 {
 	/// Returns a unit-length vector in the direction of `self`, or `Vec2.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec2 {
+		let sumSq = self.x * self.x + self.y * self.y
+		if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+			let inv = 1.0 / math.Sqrt(sumSq)
+			return Vec2{ x: self.x * inv; y: self.y * inv }
+		}
 		let m = math.Max(math.Abs(self.x), math.Abs(self.y))
 		if !(m > 0.0) || m > F64_MAX {
 			return Vec2.Zero()
-		}
-		if m >= SAFE_MIN && m <= SAFE_MAX {
-			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y)
-			return Vec2{ x: self.x * inv; y: self.y * inv }
 		}
 		let sx = self.x / m
 		let sy = self.y / m

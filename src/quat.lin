@@ -2,6 +2,15 @@
 
 import core.math
 
+@Inline
+fun FastUnitQuat(q: Quat) -> Quat {
+	let lenSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+	if math.Abs(lenSq - 1.0) <= 1e-12 {
+		return q
+	}
+	q.Normalize()
+}
+
 pub struct Quat {
 	pub x: F64 = 0.0
 	pub y: F64 = 0.0
@@ -44,9 +53,9 @@ def Quat {
 		if n.LenSq() <= ZERO_LEN_SQ_EPS {
 			return Quat.Identity()
 		}
-		let half = rad * 0.5
-		let s = math.Sin(half)
-		let c = math.Cos(half)
+		let sc = FastSinCos(rad * 0.5)
+		let s = sc.0
+		let c = sc.1
 		Quat{
 			x: n.x * s
 			y: n.y * s
@@ -114,18 +123,19 @@ def Quat {
 	/// Normalizes `self` to unit length, returning `Quat.Identity()` if `self` is zero.
 
 	pub fun Normalize(self) -> Quat {
-		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(m > 0.0) || m > F64_MAX {
-			return Quat.Identity()
-		}
-		if m >= SAFE_MIN && m <= SAFE_MAX {
-			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+		let sumSq = self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w
+		if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+			let inv = 1.0 / math.Sqrt(sumSq)
 			return Quat{
 				x: self.x * inv
 				y: self.y * inv
 				z: self.z * inv
 				w: self.w * inv
 			}
+		}
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX {
+			return Quat.Identity()
 		}
 		let sx = self.x / m
 		let sy = self.y / m
@@ -183,7 +193,7 @@ def Quat {
 	/// Rotates 3D vector `v` by unit rotation `self` (`q * v * q^-1`).
 
 	pub fun RotateVec3(self, v: Vec3) -> Vec3 {
-		let q = self.Normalize()
+		let q = FastUnitQuat(self)
 		let ux = q.x
 		let uy = q.y
 		let uz = q.z
@@ -201,8 +211,8 @@ def Quat {
 	/// Handles antipodal `dot < 0` by negating `b` and falls back to normalized linear interpolation when `dot > 0.9995`.
 
 	pub fun Slerp(a: Quat, b: Quat, t: F64) -> Quat {
-		let qa = a.Normalize()
-		var qb = b.Normalize()
+		let qa = FastUnitQuat(a)
+		var qb = FastUnitQuat(b)
 		var dot = qa.Dot(qb)
 		if dot < 0.0 {
 			qb = -qb
@@ -216,16 +226,20 @@ def Quat {
 				w: Lerp(qa.w, qb.w, t)
 			}.Normalize()
 		}
-		let theta = Acos(dot)
-		let sinTheta = math.Sin(theta)
-		let w0 = math.Sin((1.0 - t) * theta) / sinTheta
-		let w1 = math.Sin(t * theta) / sinTheta
-		Quat{
+		let sinSq = 1.0 - dot * dot
+		let sinTheta = math.Sqrt(if sinSq > 0.0 { sinSq } else { 0.0 })
+		let theta = math.Atan2(sinTheta, dot)
+		let invSin = 1.0 / sinTheta
+		let a0 = (1.0 - t) * theta
+		let a1 = t * theta
+		let w0 = FastSinSmall(a0) * invSin
+		let w1 = FastSinSmall(a1) * invSin
+		FastUnitQuat(Quat{
 			x: qa.x * w0 + qb.x * w1
 			y: qa.y * w0 + qb.y * w1
 			z: qa.z * w0 + qb.z * w1
 			w: qa.w * w0 + qb.w * w1
-		}.Normalize()
+		})
 	}
 
 	/// Instance convenience wrapper for `Quat.Slerp(self, other, t)`.
@@ -237,7 +251,7 @@ def Quat {
 	/// Converts `self` to a column-major 3x3 rotation matrix.
 
 	pub fun ToMat3(self) -> Mat3 {
-		let q = self.Normalize()
+		let q = FastUnitQuat(self)
 		let xx = q.x * q.x
 		let yy = q.y * q.y
 		let zz = q.z * q.z

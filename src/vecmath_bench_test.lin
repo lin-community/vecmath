@@ -188,3 +188,28 @@ fun BenchRayIntersectAabb1000(b: ^testing.Bench) {
 		b.Keep(hits)
 	}
 }
+
+@Bench
+fun BenchRayHitAabb1000(b: ^testing.Bench) {
+	let boxes: List[Aabb3] = List[Aabb3].WithCapacity(1000)
+	var i: I64 = 0
+	for i < 1000 {
+		let x = (i % 20 - 10) as F64 * 1.5
+		let y = (i / 20 % 10) as F64 * 1.2 - 5.0
+		let z = -((i / 200) as F64 * 3.0 + 4.0)
+		boxes.Push(Aabb3.FromCenterHalfExtents(Vec3.New(x, y, z), Vec3.New(0.8, 0.8, 0.8)))
+		i += 1
+	}
+	let ray = Ray3.New(Vec3.Zero(), Vec3.New(0.15, -0.05, -1.0))
+	b.Iter { =>
+		var hits: I64 = 0
+		var idx: I64 = 0
+		for idx < 1000 {
+			if ray.HitAabb(boxes[idx]) {
+				hits += 1
+			}
+			idx += 1
+		}
+		b.Keep(hits)
+	}
+}

@@ -4,14 +4,17 @@
 
 import core.math
 
+@Inline
 fun IsFiniteScalar(x: F64) -> Bool {
-	x == x && x >= -F64_MAX && x <= F64_MAX
+	x - x == 0.0
 }
 
+@Inline
 fun IsFiniteVec3(v: Vec3) -> Bool {
-	IsFiniteScalar(v.x) && IsFiniteScalar(v.y) && IsFiniteScalar(v.z)
+	v.x - v.x + (v.y - v.y) + (v.z - v.z) == 0.0
 }
 
+@Inline
 fun RayHit3Miss() -> RayHit3 {
 	RayHit3{
 		hit: false
@@ -21,12 +24,13 @@ fun RayHit3Miss() -> RayHit3 {
 	}
 }
 
+@Inline
 fun RayUnitDir(dir: Vec3) -> Vec3 {
 	if !IsFiniteVec3(dir) {
 		return Vec3.Zero()
 	}
-	let lenSq = dir.LenSq()
-	if !(lenSq > ZERO_LEN_SQ_EPS) || !IsFiniteScalar(lenSq) {
+	let lenSq = dir.x * dir.x + dir.y * dir.y + dir.z * dir.z
+	if !(lenSq > ZERO_LEN_SQ_EPS) || !(lenSq - lenSq == 0.0) {
 		return Vec3.Zero()
 	}
 	if math.Abs(lenSq - 1.0) <= 1e-6 {

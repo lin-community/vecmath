@@ -424,23 +424,6 @@ def Mat4 {
 	/// result is invariant under uniform scaling of the matrix.
 
 	pub fun Inverse(self) -> ?Mat4 {
-		let a00 = self.m[0]
-		let a10 = self.m[1]
-		let a20 = self.m[2]
-		let a30 = self.m[3]
-		let a01 = self.m[4]
-		let a11 = self.m[5]
-		let a21 = self.m[6]
-		let a31 = self.m[7]
-		let a02 = self.m[8]
-		let a12 = self.m[9]
-		let a22 = self.m[10]
-		let a32 = self.m[11]
-		let a03 = self.m[12]
-		let a13 = self.m[13]
-		let a23 = self.m[14]
-		let a33 = self.m[15]
-
 		var scale: F64 = 0.0
 		var i: I64 = 0
 		for i < 16 {
@@ -453,24 +436,78 @@ def Mat4 {
 		if scale == 0.0 {
 			return .None
 		}
+		if self.m[3] == 0.0 && self.m[7] == 0.0 && self.m[11] == 0.0 && self.m[15] == 1.0 &&
+				scale >= 1e-70 && scale <= 1e70 {
+			let a00 = self.m[0]
+			let a10 = self.m[1]
+			let a20 = self.m[2]
+			let a01 = self.m[4]
+			let a11 = self.m[5]
+			let a21 = self.m[6]
+			let a02 = self.m[8]
+			let a12 = self.m[9]
+			let a22 = self.m[10]
+			let c00 = a11 * a22 - a21 * a12
+			let c10 = a21 * a02 - a01 * a22
+			let c20 = a01 * a12 - a11 * a02
+			let det = a00 * c00 + a10 * c10 + a20 * c20
+			let s2 = scale * scale
+			if math.Abs(det) <= SINGULAR_DET_EPS * s2 * s2 {
+				return .None
+			}
+			let invDet = 1.0 / det
+			let i00 = c00 * invDet
+			let i10 = (a20 * a12 - a10 * a22) * invDet
+			let i20 = (a10 * a21 - a20 * a11) * invDet
+			let i01 = c10 * invDet
+			let i11 = (a00 * a22 - a20 * a02) * invDet
+			let i21 = (a20 * a01 - a00 * a21) * invDet
+			let i02 = c20 * invDet
+			let i12 = (a10 * a02 - a00 * a12) * invDet
+			let i22 = (a00 * a11 - a10 * a01) * invDet
+			let a03 = self.m[12]
+			let a13 = self.m[13]
+			let a23 = self.m[14]
+			return .Some(Mat4{
+				m: [
+					i00,
+					i10,
+					i20,
+					0.0,
+					i01,
+					i11,
+					i21,
+					0.0,
+					i02,
+					i12,
+					i22,
+					0.0,
+					-(i00 * a03 + i01 * a13 + i02 * a23),
+					-(i10 * a03 + i11 * a13 + i12 * a23),
+					-(i20 * a03 + i21 * a13 + i22 * a23),
+					1.0,
+				]
+			})
+		}
+
 		let invScale = 1.0 / scale
 
-		let n00 = a00 * invScale
-		let n10 = a10 * invScale
-		let n20 = a20 * invScale
-		let n30 = a30 * invScale
-		let n01 = a01 * invScale
-		let n11 = a11 * invScale
-		let n21 = a21 * invScale
-		let n31 = a31 * invScale
-		let n02 = a02 * invScale
-		let n12 = a12 * invScale
-		let n22 = a22 * invScale
-		let n32 = a32 * invScale
-		let n03 = a03 * invScale
-		let n13 = a13 * invScale
-		let n23 = a23 * invScale
-		let n33 = a33 * invScale
+		let n00 = self.m[0] * invScale
+		let n10 = self.m[1] * invScale
+		let n20 = self.m[2] * invScale
+		let n30 = self.m[3] * invScale
+		let n01 = self.m[4] * invScale
+		let n11 = self.m[5] * invScale
+		let n21 = self.m[6] * invScale
+		let n31 = self.m[7] * invScale
+		let n02 = self.m[8] * invScale
+		let n12 = self.m[9] * invScale
+		let n22 = self.m[10] * invScale
+		let n32 = self.m[11] * invScale
+		let n03 = self.m[12] * invScale
+		let n13 = self.m[13] * invScale
+		let n23 = self.m[14] * invScale
+		let n33 = self.m[15] * invScale
 
 		let s0 = n00 * n11 - n10 * n01
 		let s1 = n00 * n12 - n10 * n02

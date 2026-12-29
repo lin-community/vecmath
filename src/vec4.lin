@@ -158,18 +158,19 @@ def Vec4 {
 	/// Returns a unit-length vector in the direction of `self`, or `Vec4.Zero()` if `self` is zero.
 
 	pub fun Normalize(self) -> Vec4 {
-		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
-		if !(m > 0.0) || m > F64_MAX {
-			return Vec4.Zero()
-		}
-		if m >= SAFE_MIN && m <= SAFE_MAX {
-			let inv = 1.0 / math.Sqrt(self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w)
+		let sumSq = self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w
+		if sumSq >= SAFE_SQ_MIN && sumSq <= SAFE_SQ_MAX {
+			let inv = 1.0 / math.Sqrt(sumSq)
 			return Vec4{
 				x: self.x * inv
 				y: self.y * inv
 				z: self.z * inv
 				w: self.w * inv
 			}
+		}
+		let m = math.Max(math.Max(math.Abs(self.x), math.Abs(self.y)), math.Max(math.Abs(self.z), math.Abs(self.w)))
+		if !(m > 0.0) || m > F64_MAX {
+			return Vec4.Zero()
 		}
 		let sx = self.x / m
 		let sy = self.y / m

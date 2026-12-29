@@ -20,14 +20,14 @@
   - `Frustum3`：Gribb-Hartmann 平面提取（OpenGL NDC `z ∈ [-1, 1]` 使用 `FromViewProj`，WebGPU/Vulkan NDC `z ∈ [0, 1]` 使用 `FromViewProjZO`），以及 `ContainsPoint`、`IntersectsSphere`、`IntersectsAabb`
   - `BoundingSphere`：`New`、`ContainsPoint`、`IntersectsSphere`、`IntersectsAabb`
   - `Capsule3`：`New`、`ClosestPointOnSegment`、`ContainsPoint`、`IntersectsSphere`、`IntersectsCapsule`
-  - `Ray3`：`New`、`At`、`IntersectPlane`、`IntersectSphere`、`IntersectAabb`（延迟构造 `Vec3` 法线以优化未命中路径）、`IntersectCapsule`
+  - `Ray3`：`New`、`At`、`IntersectPlane`、`IntersectSphere`、`IntersectAabb`、`HitAabb`（快速布尔平板相交测试）、`IntersectCapsule`
 - **批量 `F32` GPU 打包与变换（`src/batch_f32.lin`）**：`TransformPointsBatchF32`、`TransformVec4BatchF32`、`PackMat4F32Into`、`PackVec3F32Into`、`PackVec4F32Into`（写入预分配 `var dst: List[F32]`，带防溢出边界校验，稳态零分配）。注：Lin 无 `MutSlice[T]` 类型，统一采用 `var dst: List[F32]` 作为可变缓冲契约。
 
 ## 安装
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.3.1"
+"lin-community/vecmath" = "0.3.2"
 ```
 
 需要 Lin `>=0.22.0`。
@@ -74,34 +74,30 @@ pub fun Main() -> I64 {
 
 ## 性能基线
 
-基准测试位于 `src/vecmath_bench_test.lin`（全部项均为 `0 B/op`、`0 allocs/op`）。以下为历史基线数据，于 `aarch64-macos`（Lin 0.21.3）串行实测 `lin bench . --samples 5 --time 200ms`；当前版本要求 Lin `>=0.22.0`：
+基准测试位于 `src/vecmath_bench_test.lin`（全部 20 项均为 `0 B/op`、`0 allocs/op`）。于 `Lin 0.22.0-rc.1`（`aarch64-macos`，`--opt speed --samples 5 --time 300ms`）实测：
 
-> 注：拆分 `@file:When` 后的复测窗口存在约 19%–33% 宿主机负载波动（未改动对照项 `BenchVec3Dot` 9.5 → 11.3 ns、`BenchMat3Mul` 31.8 → 41.2 ns、`BenchVec3Len` 29.8 → 39.5 ns）。按比值归一化后 `Mat4Mul / Mat3Mul` 为 **1.53×**（基线 `0.2.3` 为 **1.50×**），已完全消除此前运行时分支带来的 +51.1% 开销。
-
-| Benchmark | Before (`0.2.3`) | After 空闲（拆分前） | After `@file:When` | B/op | allocs/op |
+| 基准测试 | `0.3.1` 中位数 | `0.3.2` 中位数 | 加速比 | B/op | allocs/op |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `BenchVec3Dot` | 9.5 ns | 9.5 ns | 11.3 ns | 0 B | 0 |
-| `BenchVec3Cross` | 15.2 ns | 15.3 ns | 18.9 ns | 0 B | 0 |
-| `BenchVec3Normalize` | 27.1 ns | 26.5 ns | 36.4 ns | 0 B | 0 |
-| `BenchVec3Len` | 29.8 ns | 30.8 ns | 39.5 ns | 0 B | 0 |
-| `BenchMat3Mul` | 31.8 ns | 32.6 ns | 41.2 ns | 0 B | 0 |
-| `BenchMat4Mul` | 47.6 ns | 71.9 ns | 63.2 ns | 0 B | 0 |
-| `BenchMat4MulVec4` | 28.0 ns | 29.2 ns | 33.9 ns | 0 B | 0 |
-| `BenchMat4TransformPoint3` | 36.2 ns | 37.7 ns | 43.2 ns | 0 B | 0 |
-| `BenchMat4Inverse` | 101.4 ns | 81.5 ns | 99.8 ns | 0 B | 0 |
-| `BenchQuatMul` | 39.1 ns | 36.5 ns | 45.3 ns | 0 B | 0 |
-| `BenchQuatRotateVec3` | 74.8 ns | 63.9 ns | 68.8 ns | 0 B | 0 |
-| `BenchQuatSlerp` | 534.7 ns | 459.2 ns | 509.4 ns | 0 B | 0 |
-| `BenchVec3AngleBetween` | 111.4 ns | 103.0 ns | 106.1 ns | 0 B | 0 |
-| `BenchMat4MulInverse` | 144.3 ns | 153.2 ns | 140.6 ns | 0 B | 0 |
-| `BenchQuatFromEuler` | 116.8 ns | 106.7 ns | 122.2 ns | 0 B | 0 |
-| `BenchTransformPointsBatchF32_10k` *(新增)* | - | 45.5 us | 51.5 us | 0 B | 0 |
-| `BenchTransformVec4BatchF32_10k` *(新增)* | - | 13.1 us | 15.9 us | 0 B | 0 |
-| `BenchFrustumCullAabb1000` *(新增)* | - | 97.1 us | 108.9 us | 0 B | 0 |
-| `BenchRayIntersectAabb1000` *(新增)* | - | 149.6 us | 164.2 us | 0 B | 0 |
+| `BenchTransformPointsBatchF32_10k` | 37.8 us | **10.1 us** | **3.74x** | 0 B | 0 |
+| `BenchQuatRotateVec3` | 49.6 ns | **17.4 ns** | **2.85x** | 0 B | 0 |
+| `BenchVec3Len` | 23.4 ns | **10.0 ns** | **2.34x** | 0 B | 0 |
+| `BenchQuatSlerp` | 289.1 ns | **130.2 ns** | **2.22x** | 0 B | 0 |
+| `BenchVec3Normalize` | 19.8 ns | **12.0 ns** | **1.65x** | 0 B | 0 |
+| `BenchTransformVec4BatchF32_10k` | 10.4 us | **8.1 us** | **1.28x** | 0 B | 0 |
+| `BenchRayIntersectAabb1000` | 83.8 us | **67.8 us** | **1.24x** | 0 B | 0 |
+| `BenchRayHitAabb1000` *(新增)* | - | **41.2 us** | - | 0 B | 0 |
+| `BenchVec3Dot` | 5.8 ns | **4.9 ns** | **1.18x** | 0 B | 0 |
+| `BenchVec3AngleBetween` | 67.4 ns | **58.8 ns** | **1.15x** | 0 B | 0 |
+| `BenchFrustumCullAabb1000` | 28.8 us | **25.4 us** | **1.13x** | 0 B | 0 |
+| `BenchMat4Inverse` | 81.7 ns | **73.8 ns** | **1.11x** | 0 B | 0 |
+| `BenchMat4MulInverse` | 110.0 ns | **103.5 ns** | **1.06x** | 0 B | 0 |
+| `BenchMat4Mul` | 35.4 ns | **32.5 ns** | **1.09x** | 0 B | 0 |
+| `BenchMat3Mul` | 33.4 ns | **32.0 ns** | **1.04x** | 0 B | 0 |
+| `BenchQuatMul` | 7.8 ns | **7.9 ns** | 0.99x | 0 B | 0 |
+| `BenchQuatFromEuler` | 92.7 ns | **92.0 ns** | 1.01x | 0 B | 0 |
 
 ```bash
-lin bench . --samples 5 --time 200ms
+lin bench --opt speed --samples 5 --time 300ms .
 ```
 
 ## 已知限制

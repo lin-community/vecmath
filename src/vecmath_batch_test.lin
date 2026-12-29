@@ -41,6 +41,7 @@ fun ApproxF32(a: F32, b: F32, eps: F64) -> Bool {
 	diff <= tol
 }
 
+@When(BuildTarget.HAS_THREADS)
 @Test
 fun TestConcurrentReadOnlyBatchTransformRace(t: ^testing.Test) {
 	let mat = Mat4.FromTRS(Vec3.New(2.0, -3.0, 5.0), Quat.FromEuler(0.4, -0.8, 0.2), Vec3.New(1.5, 0.75, 2.0))
