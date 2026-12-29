@@ -1,11 +1,13 @@
 # vecmath
 
+English | [简体中文](README.zh-CN.md)
+
 Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 transformation matrix, quaternion, AABB, 3D ray/frustum/sphere/capsule geometry, and batch `F32` packing math library for the [Lin](https://github.com/linlang-dev/lin) programming language.
 
 ## Features
 
 - **Zero-GC pure value types (`@file:NoGC`, `F64` precision)**: all vector, matrix, quaternion, AABB, and 3D geometry primitives are allocation-free value types suitable for real-time 2D/3D games, graphics pipelines, physics simulations, and WebAssembly/bare-metal loops.
-- **3-tier runtime SIMD dispatch (`>=0.21.0` compatible)**:
+- **3-tier runtime SIMD dispatch (`>=0.22.0` compatible)**:
   - `Mat4.Mul` uses a compile-time `@file:When` split: `src/mat4_mul_x64.lin` dispatches `core.simd.F64x4.Fma` on `x86_64` with `AVX2 + FMA`, while `src/mat4_mul_scalar.lin` executes the direct unrolled scalar body on non-`x86_64` (including ARM64) with zero branch or call-frame overhead.
   - `TransformPointsBatchF32`, `TransformVec4BatchF32`, and `PackMat4F32Into` dispatch `SimdUseAvx2()` (`F32x8`) → `SimdUseVec16()` (`F32x4`) → scalar tail using `fixed` pinning and pointer `Load`/`Store` (`// SAFETY:` documented).
 - **Scalar helpers & constants**: `PI`, `TAU`, `HALF_PI`, `EPSILON`, `DegToRad`, `RadToDeg`, `Clamp`, `Lerp`, `SmoothStep`, `Asin`, `Acos`, `ApproxEq`, and `ApproxEqEps`.
@@ -18,17 +20,17 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
   - `Frustum3`: Gribb-Hartmann extraction via `FromViewProj` (OpenGL NDC `z ∈ [-1, 1]`) and `FromViewProjZO` (WebGPU/Vulkan NDC `z ∈ [0, 1]`), plus `ContainsPoint`, `IntersectsSphere`, `IntersectsAabb`
   - `BoundingSphere`: `New`, `ContainsPoint`, `IntersectsSphere`, `IntersectsAabb`
   - `Capsule3`: `New`, `ClosestPointOnSegment`, `ContainsPoint`, `IntersectsSphere`, `IntersectsCapsule`
-  - `Ray3`: `New`, `At`, `IntersectPlane`, `IntersectSphere`, `IntersectAabb`, `IntersectCapsule`
+  - `Ray3`: `New`, `At`, `IntersectPlane`, `IntersectSphere`, `IntersectAabb` (deferred `Vec3` normal construction), `IntersectCapsule`
 - **Batch `F32` GPU packing & transforms** (`src/batch_f32.lin`): `TransformPointsBatchF32`, `TransformVec4BatchF32`, `PackMat4F32Into`, `PackVec3F32Into`, `PackVec4F32Into` (writes into pre-sized `var dst: List[F32]` with overflow-safe bounds checks and 0 steady-state allocations). Note: Lin has no `MutSlice[T]` type (`var dst: List[F32]` is the standard mutable buffer contract).
 
 ## Installation
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.3.0"
+"lin-community/vecmath" = "0.3.1"
 ```
 
-Requires Lin `>=0.21.0`.
+Requires Lin `>=0.22.0`.
 
 ```bash
 lin fetch
@@ -72,7 +74,7 @@ pub fun Main() -> I64 {
 
 ## Performance Baselines
 
-Benchmarks live in `src/vecmath_bench_test.lin` (16 `@Bench` functions; 0 `B/op`, 0 `allocs/op` across all entries) measured serially via `lin bench . --samples 5 --time 200ms` on `Lin 0.21.3` (`aarch64-macos`).
+Benchmarks live in `src/vecmath_bench_test.lin` (0 `B/op`, 0 `allocs/op` across all entries). Historical baseline measured serially via `lin bench . --samples 5 --time 200ms` on `aarch64-macos` (Lin 0.21.3); current package requires Lin `>=0.22.0`:
 
 > Note: The post-split (`@file:When`) verification run experienced an ~19%–33% host-load shift on untouched scalar controls (`BenchVec3Dot` 9.5 → 11.3 ns, `BenchMat3Mul` 31.8 → 41.2 ns, `BenchVec3Len` 29.8 → 39.5 ns). Normalized ratio confirms full `Mat4.Mul` parity (`Mat4Mul / Mat3Mul` = **1.53×** vs **1.50×** Before, eliminating the earlier +51.1% runtime-dispatch overhead).
 

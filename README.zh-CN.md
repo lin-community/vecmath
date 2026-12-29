@@ -1,51 +1,80 @@
 # vecmath
 
-纯 Lin（`[pure]`）、零依赖、基于 `>=0.21.0` 兼容 3 档 SIMD 分派的 2D/3D/4D 向量、列主序矩阵、四元数、3D 几何基元与批量 `F32` GPU 打包数学库。
+[English](README.md) | 简体中文
+
+面向 [Lin](https://github.com/linlang-dev/lin) 编程语言的纯 Lin（`[pure]`）、零依赖、`@NoGC` 2D/3D/4D 向量、列主序 3x3 & 4x4 变换矩阵、四元数、AABB 包围盒、3D 射线/视锥/球/胶囊几何基元与批量 `F32` GPU 打包数学库。
 
 ## 特性
 
-- **零依赖、零 FFI**，核心几何与矩阵文件均为 `@file:NoGC`。
-- **3 档运行时 SIMD 分派**（`SimdUseAvx2()` → `SimdUseVec16()` → 标量尾循环，使用 `fixed` 与指针 `Load`/`Store` + `// SAFETY:`）：
-  - `Mat4.Mul` 通过编译期 `@file:When` 拆分：`src/mat4_mul_x64.lin` 在 `x86_64` `AVX2 + FMA` 上启用 `F64x4.Fma`，`src/mat4_mul_scalar.lin` 在其余平台（含 ARM64）直接执行展开式标量公式（零分支/调用帧开销）；
-  - `TransformPointsBatchF32`、`TransformVec4BatchF32` 与 `PackMat4F32Into` 启用 `F32x8` / `F32x4` + 标量回退。
-- **3D 几何与剔除基元**（`src/geometry3d.lin`、`src/ray3.lin`）：`Ray3`、`RayHit3`、`Plane3`、`Frustum3`（区分 OpenGL `FromViewProj` 与 WebGPU/Vulkan `FromViewProjZO`）、`BoundingSphere`、`Capsule3`。
-- **批量 `F32` 变换与零分配打包**（`src/batch_f32.lin`）：`TransformPointsBatchF32`、`TransformVec4BatchF32`、`PackMat4F32Into`、`PackVec3F32Into`、`PackVec4F32Into`（写入预分配 `var dst: List[F32]`，防溢出边界校验）。
+- **零 GC 纯值类型（`@file:NoGC`，`F64` 精度）**：所有向量、矩阵、四元数、AABB 与 3D 几何基元均为零堆分配纯值类型，适用于实时 2D/3D 游戏、图形管线、物理模拟以及 WebAssembly / 裸机循环。
+- **3 档运行时 SIMD 分派（兼容 `>=0.22.0`）**：
+  - `Mat4.Mul` 通过编译期 `@file:When` 拆分：`src/mat4_mul_x64.lin` 在 `x86_64` `AVX2 + FMA` 上启用 `core.simd.F64x4.Fma`，`src/mat4_mul_scalar.lin` 在其余平台（含 ARM64）直接执行展开式标量公式（零分支与调用帧开销）；
+  - `TransformPointsBatchF32`、`TransformVec4BatchF32` 与 `PackMat4F32Into` 按 `SimdUseAvx2()`（`F32x8`）→ `SimdUseVec16()`（`F32x4`）→ 标量尾循环分派，使用 `fixed` 钉扎与指针 `Load`/`Store`（附 `// SAFETY:` 注释）。
+- **标量辅助与常量**：`PI`、`TAU`、`HALF_PI`、`EPSILON`、`DegToRad`、`RadToDeg`、`Clamp`、`Lerp`、`SmoothStep`、`Asin`、`Acos`、`ApproxEq` 与 `ApproxEqEps`。
+- **向量（`Vec2`、`Vec3`、`Vec4`）**：运算符 trait（`+`、`-`、`*`、一元 `-`）、`Scale`、`Dot`、`Cross`、`LenSq`、`Len`、`Distance`、零向量安全的 `Normalize`、`Lerp`、`Reflect`、`Project`、Kahan 数值稳定的 `AngleBetween` 与 `ApproxEq`。
+- **列主序矩阵（`Mat3`、`Mat4`）**：遵循 OpenGL / GLSL / WebGPU / Godot 右手坐标系约定（`m[col * N + row]`，平移在末列，自右向左 `proj * view * model` 组合），提供 `MulVec4`、`TransformPoint3`（含透视除法）、`TransformDir3`、`Transpose`、`Determinant`、奇异安全 `Inverse() -> ?Mat4`、`Translate`、`Scale`、`RotateX/Y/Z`、`RotateAxis`、`FromTRS`、`LookAt`、`Perspective`、`PerspectiveZO` 与 `Orthographic`。
+- **Hamilton 四元数（`Quat`）**：`Identity`、`FromAxisAngle`、`FromEuler(pitch, yaw, roll)`、`ToAxisAngle`、`Normalize`、`Conjugate`、`Inverse`、`Mul`（`*`）、`RotateVec3`、`ToMat3`、`ToMat4` 与 `Slerp(a, b, t)`。
+- **轴对齐包围盒（`Aabb2`、`Aabb3`）**：`New`、`FromCenterHalfExtents`、`ContainsPoint`、`ContainsAabb`、`Intersects`、`Intersection`、`Union`、`Expand`、`IncludePoint` 与 `ClosestPoint`。
+- **3D 几何基元（`Ray3`、`RayHit3`、`Plane3`、`Frustum3`、`BoundingSphere`、`Capsule3`）**：
+  - `Plane3`：`New`、`FromPointNormal`、`Normalize`、`SignedDistance`
+  - `Frustum3`：Gribb-Hartmann 平面提取（OpenGL NDC `z ∈ [-1, 1]` 使用 `FromViewProj`，WebGPU/Vulkan NDC `z ∈ [0, 1]` 使用 `FromViewProjZO`），以及 `ContainsPoint`、`IntersectsSphere`、`IntersectsAabb`
+  - `BoundingSphere`：`New`、`ContainsPoint`、`IntersectsSphere`、`IntersectsAabb`
+  - `Capsule3`：`New`、`ClosestPointOnSegment`、`ContainsPoint`、`IntersectsSphere`、`IntersectsCapsule`
+  - `Ray3`：`New`、`At`、`IntersectPlane`、`IntersectSphere`、`IntersectAabb`（延迟构造 `Vec3` 法线以优化未命中路径）、`IntersectCapsule`
+- **批量 `F32` GPU 打包与变换（`src/batch_f32.lin`）**：`TransformPointsBatchF32`、`TransformVec4BatchF32`、`PackMat4F32Into`、`PackVec3F32Into`、`PackVec4F32Into`（写入预分配 `var dst: List[F32]`，带防溢出边界校验，稳态零分配）。注：Lin 无 `MutSlice[T]` 类型，统一采用 `var dst: List[F32]` 作为可变缓冲契约。
 
-## 安装与验证
+## 安装
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.3.0"
+"lin-community/vecmath" = "0.3.1"
 ```
 
-需要 Lin `>=0.21.0`。
+需要 Lin `>=0.22.0`。
 
 ```bash
 lin fetch
-lin fmt --check . && lin check --deny-warnings . && lin test --no-cache -v .
 ```
 
-## 快速示例
+## 使用示例
 
 ```lin
 import vecmath
 
 pub fun Main() -> I64 {
+	// 四元数插值与右手列主序相机
+	let qMid = vecmath.Quat.Slerp(
+		vecmath.Quat.Identity(),
+		vecmath.Quat.FromAxisAngle(vecmath.Vec3.UnitY(), vecmath.HALF_PI),
+		0.5
+	)
 	let view = vecmath.Mat4.LookAt(vecmath.Vec3.New(0.0, 2.0, 10.0), vecmath.Vec3.Zero(), vecmath.Vec3.UnitY())
 	let proj = vecmath.Mat4.PerspectiveZO(vecmath.DegToRad(60.0), 16.0 / 9.0, 0.1, 100.0)
 	let frustum = vecmath.Frustum3.FromViewProjZO(proj * view)
+
+	// 射线-AABB 求交与视锥剔除
 	let box3 = vecmath.Aabb3.FromCenterHalfExtents(vecmath.Vec3.Zero(), vecmath.Vec3.One())
 	let ray = vecmath.Ray3.New(vecmath.Vec3.New(0.0, 0.0, 5.0), vecmath.Vec3.New(0.0, 0.0, -1.0))
-	if frustum.IntersectsAabb(box3) && ray.IntersectAabb(box3).hit {
-		Println("visible and hit")
+	let hit = ray.IntersectAabb(box3)
+	if frustum.IntersectsAabb(box3) && hit.hit {
+		Println("hit distance=" + hit.distance.ToString())
 	}
+
+	// 将列主序 Mat4 打包为 F32 供 GPU uniform 上传
+	var ubo: List[F32] = List[F32].WithCapacity(16)
+	var i: I64 = 0
+	for i < 16 {
+		ubo.Push(0.0f32)
+		i += 1
+	}
+	_ = vecmath.PackMat4F32Into(proj * view, var ubo, 0)
 	0
 }
 ```
 
-## 性能基线（Performance Baselines）
+## 性能基线
 
-基准测试位于 `src/vecmath_bench_test.lin`（全部项均为 `0 B/op`、`0 allocs/op`），于 `Lin 0.21.3`（`aarch64-macos`）串行实测 `lin bench . --samples 5 --time 200ms`：
+基准测试位于 `src/vecmath_bench_test.lin`（全部项均为 `0 B/op`、`0 allocs/op`）。以下为历史基线数据，于 `aarch64-macos`（Lin 0.21.3）串行实测 `lin bench . --samples 5 --time 200ms`；当前版本要求 Lin `>=0.22.0`：
 
 > 注：拆分 `@file:When` 后的复测窗口存在约 19%–33% 宿主机负载波动（未改动对照项 `BenchVec3Dot` 9.5 → 11.3 ns、`BenchMat3Mul` 31.8 → 41.2 ns、`BenchVec3Len` 29.8 → 39.5 ns）。按比值归一化后 `Mat4Mul / Mat3Mul` 为 **1.53×**（基线 `0.2.3` 为 **1.50×**），已完全消除此前运行时分支带来的 +51.1% 开销。
 
@@ -75,7 +104,7 @@ pub fun Main() -> I64 {
 lin bench . --samples 5 --time 200ms
 ```
 
-## 已知限制（Known Limitations）
+## 已知限制
 
 - `TransformPointsBatchF32` / `TransformVec4BatchF32` 输出为单精度 `F32`（面向 GPU VBO 上传），高精度物理计算请继续使用 `Vec3`/`Vec4`（`F64`）。
 - `Frustum3.IntersectsAabb` 采用保守 p-vertex 平面测试（视锥内物体零漏剔，极少数角外情况可能保守保留）。
