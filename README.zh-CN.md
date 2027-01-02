@@ -27,7 +27,7 @@
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.3.2"
+"lin-community/vecmath" = "0.3.4"
 ```
 
 需要 Lin `>=0.22.0`。

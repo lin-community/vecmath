@@ -1,0 +1,307 @@
+@file:NoGC
+
+import core.math
+
+def Mat4 {
+	/// Extracts the upper-left 3x3 linear sub-matrix of `self`.
+	pub fun ExtractMat3(self) -> Mat3 {
+		Mat3{
+			m: [
+				self.m[0], self.m[1], self.m[2], self.m[4], self.m[5], self.m[6], self.m[8],
+				self.m[9], self.m[10],
+			]
+		}
+	}
+
+	/// Computes the 3x3 normal transformation matrix (`Transpose(Inverse(ExtractMat3(self)))`), or `.None` if singular.
+	pub fun NormalMatrix(self) -> ?Mat3 {
+		match self.ExtractMat3().Inverse() {
+			.Some(inv) => .Some(inv.Transpose())
+			.None => .None
+		}
+	}
+
+	/// Returns the element at `(row, col)` (`0..3`).
+	pub fun At(self, row: I64, col: I64) -> F64 {
+		self.m[col * 4 + row]
+	}
+
+	/// Returns column `col` (`0..3`) as a `Vec4`.
+	pub fun Col(self, col: I64) -> Vec4 {
+		let base = col * 4
+		Vec4{
+			x: self.m[base]
+			y: self.m[base + 1]
+			z: self.m[base + 2]
+			w: self.m[base + 3]
+		}
+	}
+
+	/// Returns row `row` (`0..3`) as a `Vec4`.
+	pub fun Row(self, row: I64) -> Vec4 {
+		Vec4{
+			x: self.m[row]
+			y: self.m[4 + row]
+			z: self.m[8 + row]
+			w: self.m[12 + row]
+		}
+	}
+
+	/// Multiplies homogeneous column vector `v` by `self` (`self * v`).
+	pub fun MulVec4(self, v: Vec4) -> Vec4 {
+		Vec4{
+			x: self.m[0] * v.x + self.m[4] * v.y + self.m[8] * v.z + self.m[12] * v.w
+			y: self.m[1] * v.x + self.m[5] * v.y + self.m[9] * v.z + self.m[13] * v.w
+			z: self.m[2] * v.x + self.m[6] * v.y + self.m[10] * v.z + self.m[14] * v.w
+			w: self.m[3] * v.x + self.m[7] * v.y + self.m[11] * v.z + self.m[15] * v.w
+		}
+	}
+
+	/// Transforms a 3D point `(p.x, p.y, p.z, 1.0)` including perspective divide by resulting `w`.
+	pub fun TransformPoint3(self, p: Vec3) -> Vec3 {
+		let rx = self.m[0] * p.x + self.m[4] * p.y + self.m[8] * p.z + self.m[12]
+		let ry = self.m[1] * p.x + self.m[5] * p.y + self.m[9] * p.z + self.m[13]
+		let rz = self.m[2] * p.x + self.m[6] * p.y + self.m[10] * p.z + self.m[14]
+		let rw = self.m[3] * p.x + self.m[7] * p.y + self.m[11] * p.z + self.m[15]
+		if math.Abs(rw) > ZERO_LEN_EPS && rw != 1.0 {
+			let invW = 1.0 / rw
+			return Vec3{ x: rx * invW; y: ry * invW; z: rz * invW }
+		}
+		Vec3{ x: rx; y: ry; z: rz }
+	}
+
+	/// Transforms a 3D direction vector `(d.x, d.y, d.z, 0.0)` ignoring translation and perspective.
+	pub fun TransformDir3(self, d: Vec3) -> Vec3 {
+		Vec3{
+			x: self.m[0] * d.x + self.m[4] * d.y + self.m[8] * d.z
+			y: self.m[1] * d.x + self.m[5] * d.y + self.m[9] * d.z
+			z: self.m[2] * d.x + self.m[6] * d.y + self.m[10] * d.z
+		}
+	}
+
+	/// Returns the transpose of `self`.
+	pub fun Transpose(self) -> Mat4 {
+		Mat4{
+			m: [
+				self.m[0], self.m[4], self.m[8], self.m[12], self.m[1], self.m[5], self.m[9],
+				self.m[13], self.m[2], self.m[6], self.m[10], self.m[14], self.m[3], self.m[7],
+				self.m[11], self.m[15],
+			]
+		}
+	}
+
+	/// Returns the determinant of `self` via 2x2 sub-determinant Laplace expansion.
+	pub fun Determinant(self) -> F64 {
+		let a00 = self.m[0]
+		let a10 = self.m[1]
+		let a20 = self.m[2]
+		let a30 = self.m[3]
+		let a01 = self.m[4]
+		let a11 = self.m[5]
+		let a21 = self.m[6]
+		let a31 = self.m[7]
+		let a02 = self.m[8]
+		let a12 = self.m[9]
+		let a22 = self.m[10]
+		let a32 = self.m[11]
+		let a03 = self.m[12]
+		let a13 = self.m[13]
+		let a23 = self.m[14]
+		let a33 = self.m[15]
+
+		let s0 = a00 * a11 - a10 * a01
+		let s1 = a00 * a12 - a10 * a02
+		let s2 = a00 * a13 - a10 * a03
+		let s3 = a01 * a12 - a11 * a02
+		let s4 = a01 * a13 - a11 * a03
+		let s5 = a02 * a13 - a12 * a03
+
+		let c5 = a22 * a33 - a32 * a23
+		let c4 = a21 * a33 - a31 * a23
+		let c3 = a21 * a32 - a31 * a22
+		let c2 = a20 * a33 - a30 * a23
+		let c1 = a20 * a32 - a30 * a22
+		let c0 = a20 * a31 - a30 * a21
+
+		s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+	}
+
+	/// Computes the inverse of `self`, returning `.None` if `self` is singular.
+	///
+	/// Singularity is tested relative to the largest entry magnitude, so the
+	/// result is invariant under uniform scaling of the matrix.
+	pub fun Inverse(self) -> ?Mat4 {
+		var scale: F64 = 0.0
+		var i: I64 = 0
+		for i < 16 {
+			let a = math.Abs(self.m[i])
+			if a > scale {
+				scale = a
+			}
+			i += 1
+		}
+		if scale == 0.0 {
+			return .None
+		}
+		if self.m[3] == 0.0 && self.m[7] == 0.0 && self.m[11] == 0.0 && self.m[15] == 1.0 &&
+				scale >= 1e-70 && scale <= 1e70 {
+			let a00 = self.m[0]
+			let a10 = self.m[1]
+			let a20 = self.m[2]
+			let a01 = self.m[4]
+			let a11 = self.m[5]
+			let a21 = self.m[6]
+			let a02 = self.m[8]
+			let a12 = self.m[9]
+			let a22 = self.m[10]
+			let c00 = a11 * a22 - a21 * a12
+			let c10 = a21 * a02 - a01 * a22
+			let c20 = a01 * a12 - a11 * a02
+			let det = a00 * c00 + a10 * c10 + a20 * c20
+			let s2 = scale * scale
+			if math.Abs(det) <= SINGULAR_DET_EPS * s2 * s2 {
+				return .None
+			}
+			let invDet = 1.0 / det
+			let i00 = c00 * invDet
+			let i10 = (a20 * a12 - a10 * a22) * invDet
+			let i20 = (a10 * a21 - a20 * a11) * invDet
+			let i01 = c10 * invDet
+			let i11 = (a00 * a22 - a20 * a02) * invDet
+			let i21 = (a20 * a01 - a00 * a21) * invDet
+			let i02 = c20 * invDet
+			let i12 = (a10 * a02 - a00 * a12) * invDet
+			let i22 = (a00 * a11 - a10 * a01) * invDet
+			let a03 = self.m[12]
+			let a13 = self.m[13]
+			let a23 = self.m[14]
+			return .Some(Mat4{
+				m: [
+					i00,
+					i10,
+					i20,
+					0.0,
+					i01,
+					i11,
+					i21,
+					0.0,
+					i02,
+					i12,
+					i22,
+					0.0,
+					-(i00 * a03 + i01 * a13 + i02 * a23),
+					-(i10 * a03 + i11 * a13 + i12 * a23),
+					-(i20 * a03 + i21 * a13 + i22 * a23),
+					1.0,
+				]
+			})
+		}
+
+		let invScale = 1.0 / scale
+
+		let n00 = self.m[0] * invScale
+		let n10 = self.m[1] * invScale
+		let n20 = self.m[2] * invScale
+		let n30 = self.m[3] * invScale
+		let n01 = self.m[4] * invScale
+		let n11 = self.m[5] * invScale
+		let n21 = self.m[6] * invScale
+		let n31 = self.m[7] * invScale
+		let n02 = self.m[8] * invScale
+		let n12 = self.m[9] * invScale
+		let n22 = self.m[10] * invScale
+		let n32 = self.m[11] * invScale
+		let n03 = self.m[12] * invScale
+		let n13 = self.m[13] * invScale
+		let n23 = self.m[14] * invScale
+		let n33 = self.m[15] * invScale
+
+		let s0 = n00 * n11 - n10 * n01
+		let s1 = n00 * n12 - n10 * n02
+		let s2 = n00 * n13 - n10 * n03
+		let s3 = n01 * n12 - n11 * n02
+		let s4 = n01 * n13 - n11 * n03
+		let s5 = n02 * n13 - n12 * n03
+
+		let c5 = n22 * n33 - n32 * n23
+		let c4 = n21 * n33 - n31 * n23
+		let c3 = n21 * n32 - n31 * n22
+		let c2 = n20 * n33 - n30 * n23
+		let c1 = n20 * n32 - n30 * n22
+		let c0 = n20 * n31 - n30 * n21
+
+		let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+		if math.Abs(det) <= SINGULAR_DET_EPS {
+			return .None
+		}
+		let outScale = invScale / det
+
+		.Some(Mat4{
+			m: [
+				(n11 * c5 - n12 * c4 + n13 * c3) * outScale,
+				(-n10 * c5 + n12 * c2 - n13 * c1) * outScale,
+				(n10 * c4 - n11 * c2 + n13 * c0) * outScale,
+				(-n10 * c3 + n11 * c1 - n12 * c0) * outScale,
+				(-n01 * c5 + n02 * c4 - n03 * c3) * outScale,
+				(n00 * c5 - n02 * c2 + n03 * c1) * outScale,
+				(-n00 * c4 + n01 * c2 - n03 * c0) * outScale,
+				(n00 * c3 - n01 * c1 + n02 * c0) * outScale,
+				(n31 * s5 - n32 * s4 + n33 * s3) * outScale,
+				(-n30 * s5 + n32 * s2 - n33 * s1) * outScale,
+				(n30 * s4 - n31 * s2 + n33 * s0) * outScale,
+				(-n30 * s3 + n31 * s1 - n32 * s0) * outScale,
+				(-n21 * s5 + n22 * s4 - n23 * s3) * outScale,
+				(n20 * s5 - n22 * s2 + n23 * s1) * outScale,
+				(-n20 * s4 + n21 * s2 - n23 * s0) * outScale,
+				(n20 * s3 - n21 * s1 + n22 * s0) * outScale,
+			]
+		})
+	}
+
+	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `eps`.
+	pub fun ApproxEqEps(self, other: Mat4, eps: F64) -> Bool {
+		ApproxEqEps(self.m[0], other.m[0], eps) && ApproxEqEps(self.m[1], other.m[1], eps) &&
+			ApproxEqEps(self.m[2], other.m[2], eps) && ApproxEqEps(self.m[3], other.m[3], eps) &&
+			ApproxEqEps(self.m[4], other.m[4], eps) && ApproxEqEps(self.m[5], other.m[5], eps) &&
+			ApproxEqEps(self.m[6], other.m[6], eps) && ApproxEqEps(self.m[7], other.m[7], eps) &&
+			ApproxEqEps(self.m[8], other.m[8], eps) && ApproxEqEps(self.m[9], other.m[9], eps) &&
+			ApproxEqEps(self.m[10], other.m[10], eps) &&
+			ApproxEqEps(self.m[11], other.m[11], eps) &&
+			ApproxEqEps(self.m[12], other.m[12], eps) &&
+			ApproxEqEps(self.m[13], other.m[13], eps) &&
+			ApproxEqEps(self.m[14], other.m[14], eps) && ApproxEqEps(self.m[15], other.m[15], eps)
+	}
+
+	/// Returns `true` if all 16 entries of `self` and `other` differ by at most `EPSILON`.
+	pub fun ApproxEq(self, other: Mat4) -> Bool {
+		self.ApproxEqEps(other, EPSILON)
+	}
+}
+
+def Mat4: Add, Sub {
+	pub fun Add(self, other: Mat4) -> Mat4 {
+		Mat4{
+			m: [
+				self.m[0] + other.m[0], self.m[1] + other.m[1], self.m[2] + other.m[2],
+				self.m[3] + other.m[3], self.m[4] + other.m[4], self.m[5] + other.m[5],
+				self.m[6] + other.m[6], self.m[7] + other.m[7], self.m[8] + other.m[8],
+				self.m[9] + other.m[9], self.m[10] + other.m[10], self.m[11] + other.m[11],
+				self.m[12] + other.m[12], self.m[13] + other.m[13], self.m[14] + other.m[14],
+				self.m[15] + other.m[15],
+			]
+		}
+	}
+
+	pub fun Sub(self, other: Mat4) -> Mat4 {
+		Mat4{
+			m: [
+				self.m[0] - other.m[0], self.m[1] - other.m[1], self.m[2] - other.m[2],
+				self.m[3] - other.m[3], self.m[4] - other.m[4], self.m[5] - other.m[5],
+				self.m[6] - other.m[6], self.m[7] - other.m[7], self.m[8] - other.m[8],
+				self.m[9] - other.m[9], self.m[10] - other.m[10], self.m[11] - other.m[11],
+				self.m[12] - other.m[12], self.m[13] - other.m[13], self.m[14] - other.m[14],
+				self.m[15] - other.m[15],
+			]
+		}
+	}
+}

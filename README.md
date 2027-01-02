@@ -27,7 +27,7 @@ Pure-Lin, zero-dependency, `@NoGC` 2D/3D/4D vector, column-major 3x3 & 4x4 trans
 
 ```toml
 [dependencies]
-"lin-community/vecmath" = "0.3.2"
+"lin-community/vecmath" = "0.3.4"
 ```
 
 Requires Lin `>=0.22.0`.
